@@ -3,13 +3,15 @@ import '../../../constants/supabase_rpcs.dart';
 import '../../../core/models/store_mobile_order.dart';
 
 class CloseDistanceStoreService {
+  CloseDistanceStoreService(this._supabase);
+  final SupabaseClient _supabase;
+
   // 実際はHTTP通信でデータを取得する部分
   Future<List<StoreMobileOrder>> getCloseDistanceStoreStores(
     double latitude,
     double longitude,
   ) async {
-    final SupabaseClient supabase = Supabase.instance.client;
-    final response = await supabase.rpc(
+    final response = await _supabase.rpc<List<Map<String, dynamic>>>(
       Rpcs.getNearbyStores,
       params: {'lat': latitude, 'lng': longitude, 'radius_km': 30.0},
     );

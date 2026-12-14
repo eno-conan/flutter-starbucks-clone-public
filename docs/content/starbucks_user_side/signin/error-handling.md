@@ -412,7 +412,7 @@ void initState() {
     - メール・パスワードのサインイン失敗（資格情報は含めない）
     - サインアウトの失敗
     - FCM トークン登録の失敗
-- ログイン成功時は、Crashlytics にユーザー識別子（UUID）を設定する。サインアウト時にクリアする。
+- Crashlytics のユーザー識別子（UUID）は、`CrashlyticsUserSyncService` が認証状態の変化で設定・消去する。ログイン手段によらない（`signedIn` / `initialSession` で設定し、`signedOut` などで消す。[設計書 0005 の 3.1](../../design/0005-login-and-session.md)）。
 
 ??? info "ログイン手段ごとの記録の違い"
     | 手段 | リリースビルドでの記録 |

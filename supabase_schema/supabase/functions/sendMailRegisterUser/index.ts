@@ -1,4 +1,5 @@
-import { createClient } from 'npm:@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { isServiceRoleRequest, unauthorizedResponse } from './serviceRoleAuth.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
 const TEST_MAIL_ADDRESS = Deno.env.get('TEST_MAIL_ADDRESS');
@@ -9,10 +10,24 @@ const supabase = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 )
 
-const handler = async (req) => {
+// メールアドレス・トークン・payload 全体はログに出さない（.claude/rules/supabase/edge-functions.md）
+function log(event: Record<string, unknown>): void {
+  console.log(JSON.stringify({ fn: 'sendMailRegisterUser', ...event }));
+}
+
+const handler = async (req: Request): Promise<Response> => {
+  const requestId = crypto.randomUUID();
+
+  // 呼び出し元はトリガー（service_role）だけ。受け取った Bearer がこの関数の service_role キーと
+  // 一致しなければ拒否する。verify_jwt = true は公開の anon キーも通すため（Issue #1194）
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!(await isServiceRoleRequest(req.headers.get('Authorization'), serviceKey))) {
+    log({ requestId, outcome: 'unauthorized' });
+    return unauthorizedResponse();
+  }
+
   // テーブルからURLを取得
   const payload = await req.json();
-  console.log('payload', payload);
   const token = payload.record.token;
   const registrationUrl = `https://${HOSTING_DOMEIN}/register?token=${token}`;
 
@@ -39,6 +54,7 @@ const handler = async (req) => {
     })
   });
   const data = await res.json();
+  log({ requestId, outcome: res.ok ? 'sent' : 'resend_failed', resendStatus: res.status });
   return new Response(JSON.stringify(data), {
     status: 200,
     headers: {

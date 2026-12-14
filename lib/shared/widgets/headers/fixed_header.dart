@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/my_colors.dart';
-import '../signup_signin_floating_acttion_button.dart';
+import '../auth_state_fab.dart';
 import '../texts/my_custom_text.dart';
 
 /// Shader Compilation Jank軽減のため、
@@ -85,7 +86,7 @@ class _Header extends StatelessWidget {
         decoration: BoxDecoration(
           color: backgroundColor,
           // blurRadiusを削除し、offsetのみでシャドウ効果を軽量化
-          border: const Border(bottom: BorderSide(color: Color(0xFFE0E0E0))),
+          border: const Border(bottom: BorderSide(color: DesignTokens.colorSemanticBorderSubtle)),
         ),
         padding: const EdgeInsets.only(left: 15, right: 15, bottom: 10),
         child: MyCustomText(text: text, fontSize: 28, textColor: textColor),

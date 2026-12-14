@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 
 class TileContent {
@@ -23,26 +24,19 @@ class GiftEgiftTabCreateEgift extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: Color(0xFFF0F0F0),
-      child: Column(
-        children: [
-          const SizedBox(height: 100, width: double.infinity),
-          SizedBox(
-            height: 400,
-            child: ListView.builder(
-              itemCount: 4,
-              physics: const ClampingScrollPhysics(), // 余計な伸びを防ぐ
-              itemBuilder: (BuildContext context, int index) {
-                return EachMenuTile(
-                  imgPath: tileContentList[index].imagePath,
-                  text: tileContentList[index].mainLabel,
-                  subText: tileContentList[index].subLabel,
-                );
-              },
-            ),
-          ),
-          const Spacer(),
-        ],
+      color: DesignTokens.colorSemanticBackgroundSubtle,
+      // 画面の高さが足りないときや文字が大きいときも、はみ出さずにスクロールできるようにする
+      child: ListView.builder(
+        padding: const EdgeInsets.only(top: 100),
+        itemCount: 4,
+        physics: const ClampingScrollPhysics(), // 余計な伸びを防ぐ
+        itemBuilder: (BuildContext context, int index) {
+          return EachMenuTile(
+            imgPath: tileContentList[index].imagePath,
+            text: tileContentList[index].mainLabel,
+            subText: tileContentList[index].subLabel,
+          );
+        },
       ),
     );
   }
@@ -70,7 +64,7 @@ class EachMenuTile extends StatelessWidget {
               color: Colors.white,
               border: Border.symmetric(
                 horizontal: BorderSide(
-                  color: Color(0xFFD8D8D8), // 枠線の色
+                  color: DesignTokens.colorSemanticBorderDefault, // 枠線の色
                   width: 0.25,
                 ),
               ),
@@ -88,20 +82,27 @@ class EachMenuTile extends StatelessWidget {
                     image: AssetImage(imgPath),
                   ),
                 ),
-                Column(
-                  crossAxisAlignment: .start,
-                  mainAxisAlignment: .center,
-                  children: [
-                    MyCustomText(text: subText, textColor: Color(0xFF939191), fontSize: 14),
-                    MyCustomText(
-                      text: text,
-                      fontWeight: FontWeight.bold,
-                      textColor: Colors.black,
-                      fontSize: 16,
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    mainAxisAlignment: .center,
+                    children: [
+                      MyCustomText(
+                        text: subText,
+                        textColor: DesignTokens.colorSemanticTextMuted,
+                        fontSize: 14,
+                        softwrap: true,
+                      ),
+                      MyCustomText(
+                        text: text,
+                        fontWeight: FontWeight.bold,
+                        textColor: Colors.black,
+                        fontSize: 16,
+                        softwrap: true,
+                      ),
+                    ],
+                  ),
                 ),
-                const Spacer(),
                 const Column(
                   mainAxisAlignment: .center,
                   children: [Icon(Icons.arrow_forward_ios_rounded, size: 16)],

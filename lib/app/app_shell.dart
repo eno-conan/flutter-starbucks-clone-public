@@ -1,5 +1,3 @@
-// ignore_for_file: library_private_types_in_public_api
-
 import 'dart:async';
 
 import 'package:animated_bottom_navigation_bar/animated_bottom_navigation_bar.dart';
@@ -10,13 +8,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../constants/bottom_navbar_icons.dart';
+import '../constants/design_tokens.g.dart';
 import '../core/services/navigation_performance_mixin.dart';
 import '../provider/connectivity_check_provider.dart';
 import '../provider/location_state_provider.dart';
 import '../provider/stores_provider.dart';
 import '../shared/widgets/dialogs/offline_dialog.dart';
 import '../shared/widgets/texts/my_custom_text.dart';
-import 'menu.dart';
+import 'launcher.dart';
 
 // BottomNavigationBarを含むメインのScaffold
 class ScaffoldWithCustomNavBar extends ConsumerStatefulWidget {
@@ -30,6 +29,9 @@ class ScaffoldWithCustomNavBar extends ConsumerStatefulWidget {
 
 class _ScaffoldWithCustomNavBarState extends ConsumerState<ScaffoldWithCustomNavBar>
     with NavigationPerformanceMixin {
+  /// ホームタブの位置（`MainRoutes` のブランチの先頭）
+  static const int _homeTabIndex = 0;
+
   Trace? _buildTrace;
   final ValueNotifier<int> _selectedIndexNotifier = ValueNotifier<int>(0);
 
@@ -62,8 +64,16 @@ class _ScaffoldWithCustomNavBarState extends ConsumerState<ScaffoldWithCustomNav
     return PopScope(
       canPop: false,
       onPopInvoked: (didPop) {
-        if (!didPop) {
-          context.go(MenuPage.routeName);
+        if (didPop) {
+          return;
+        }
+        // ホームタブからの戻る操作は、ランチャー画面を開く。一般ユーザーは、ランチャー画面を開こうとすると
+        // ホームへ進められてしまうため、ランチャー画面に留める指定をつける。
+        // ほかのタブは、これまでどおり（ホームタブへ戻る）
+        if (widget.navigationShell.currentIndex == _homeTabIndex) {
+          context.go(LauncherPage.routeName, extra: {LauncherPage.stayOnLauncherExtraKey: true});
+        } else {
+          context.go(LauncherPage.routeName);
         }
       },
       child: Scaffold(
@@ -166,7 +176,7 @@ class _BottomNavigationBarTabBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isActive ? Colors.green[500] : Colors.grey[500];
+    final color = isActive ? DesignTokens.colorSemanticActionPrimary : Colors.grey[500];
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -174,7 +184,7 @@ class _BottomNavigationBarTabBuilder extends StatelessWidget {
       spacing: 2,
       children: [
         const SizedBox(height: 3),
-        Icon(icon, size: 28, color: color),
+        Icon(icon, size: 30, color: color),
         MyCustomText(text: label, fontWeight: FontWeight.w400, textColor: color),
       ],
     );

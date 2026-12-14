@@ -5,8 +5,8 @@ import '../core/models/cart_detail.dart';
 import '../core/models/mobile_order_completion.dart';
 import '../core/models/order_validation_result.dart';
 import '../core/services/logger_service.dart';
-import '../services/mobile_order_pay/order_settlement_service.dart';
-import '../services/mobile_order_pay/order_validation_service.dart';
+import '../services/mobile_order_pay/order_rejection.dart';
+import 'service_providers.dart';
 
 /// 注文決済処理の状態
 ///
@@ -76,7 +76,7 @@ class OrderSettlementNotifier extends Notifier<OrderSettlementState> {
     state = const OrderSettlementValidating();
     LoggerService.info('注文前検証開始');
 
-    final validationService = OrderValidationService.getInstance();
+    final validationService = ref.read(orderValidationServiceProvider);
     final result = await validationService.validateStoreStatus(storeNumber);
 
     if (result is! ValidationSuccess) {
@@ -106,7 +106,7 @@ class OrderSettlementNotifier extends Notifier<OrderSettlementState> {
       state = const OrderSettlementProcessing();
       LoggerService.info('決済処理開始');
 
-      final settlementService = OrderSettlementService.getInstance();
+      final settlementService = ref.read(orderSettlementServiceProvider);
       final completion = await settlementService.processSettlement(
         cart: cart,
         cartDetails: cartDetails,
@@ -119,8 +119,9 @@ class OrderSettlementNotifier extends Notifier<OrderSettlementState> {
       LoggerService.info('決済処理完了');
     } catch (e) {
       LoggerService.warn('決済処理エラー', e);
+      // 点数・回数の上限で拒否されたときは、その理由を出す。それ以外は一般的な失敗の表示
       state = OrderSettlementError(
-        '決済処理中にエラーが発生しました',
+        orderRejectionMessage(e) ?? '決済処理中にエラーが発生しました',
         e is Exception ? e : Exception(e.toString()),
       );
     }
@@ -135,7 +136,6 @@ class OrderSettlementNotifier extends Notifier<OrderSettlementState> {
 }
 
 /// 注文決済Providerの定義
-final orderSettlementProvider =
-    NotifierProvider<OrderSettlementNotifier, OrderSettlementState>(
+final orderSettlementProvider = NotifierProvider<OrderSettlementNotifier, OrderSettlementState>(
   OrderSettlementNotifier.new,
 );

@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
-
+import 'logger_service.dart';
 import 'performance_monitoring_service.dart';
 
+// Hook verification: added by PostToolUse test
 /// データ読み込み操作のパフォーマンス計測を簡素化するヘルパー
 ///
 /// Usage:
@@ -83,7 +83,7 @@ class DataLoadingPerformanceHelper {
         additionalAttributes: additionalAttributes,
       );
     } catch (error, stackTrace) {
-      debugPrint('Data load error in $operationName: $error');
+      LoggerService.warn('データ読み込みに失敗しました: operation=$operationName', error, stackTrace);
 
       _performanceService.addMetric(operationName, 'load_error', 1);
       _performanceService.addAttribute(operationName, 'error_type', error.runtimeType.toString());
@@ -99,10 +99,10 @@ class DataLoadingPerformanceHelper {
   static Future<void> measureImageLoad(String imageUrl, {String? productId}) async {
     await _performanceService.measureAsync(
       'image_load',
-      () => Future.delayed(Duration.zero), // 実際の画像読み込みは外部で処理
+      () => Future<void>.delayed(Duration.zero), // 実際の画像読み込みは外部で処理
       attributes: {
         'image_url_domain': Uri.tryParse(imageUrl)?.host ?? 'unknown',
-        if (productId != null) 'product_id': productId,
+        'product_id': ?productId,
       },
       metrics: {'image_load_attempt': 1},
     );
@@ -115,7 +115,7 @@ class DataLoadingPerformanceHelper {
       () => null,
       attributes: {
         'image_url_domain': Uri.tryParse(imageUrl)?.host ?? 'unknown',
-        if (errorMessage != null) 'error_message': errorMessage,
+        'error_message': ?errorMessage,
       },
       metrics: {'image_load_error': 1},
     );

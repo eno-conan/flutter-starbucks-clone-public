@@ -22,6 +22,18 @@ extension OrderTypeExtension on OrderType {
         return 3;
     }
   }
+
+  /// 画面表示用の名称
+  String get label {
+    switch (this) {
+      case OrderType.insideStore:
+        return '店内飲食';
+      case OrderType.toGo:
+        return 'TO GO(お持ち帰り)';
+      case OrderType.driveThru:
+        return 'ドライブスルー';
+    }
+  }
 }
 
 /// OrderTypeに関する追加のヘルパー機能

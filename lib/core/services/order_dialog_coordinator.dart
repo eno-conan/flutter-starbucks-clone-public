@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../screens/starbucks_user_side/mobile_order_pay/tab_histories/service_status_dialogs.dart';
 import '../../shared/widgets/dialogs/error_dialog.dart';
+import '../../shared/widgets/dialogs/service_status_dialogs.dart';
 import '../models/order_validation_result.dart';
 
 /// ダイアログ表示を一元管理するクラス
@@ -22,10 +22,7 @@ class OrderDialogCoordinator {
   /// 戻り値:
   /// - true: ユーザーが処理を続行できる
   /// - false: 処理を中断する必要がある
-  static bool showValidationResultDialog(
-    BuildContext context,
-    OrderValidationResult result,
-  ) {
+  static bool showValidationResultDialog(BuildContext context, OrderValidationResult result) {
     return switch (result) {
       ValidationSuccess() => true,
       StoreClosingSoon() => _showStoreClosingDialog(context),
@@ -46,10 +43,7 @@ class OrderDialogCoordinator {
   ///
   /// 店舗情報の取得失敗やネットワークエラーなど、
   /// 検証中に発生したエラーを表示します。
-  static bool _showValidationErrorDialog(
-    BuildContext context,
-    ValidationError error,
-  ) {
+  static bool _showValidationErrorDialog(BuildContext context, ValidationError error) {
     final message = _getErrorMessage(error);
     showErrorDialog(context, message);
     return false; // 処理を中断
@@ -62,8 +56,7 @@ class OrderDialogCoordinator {
   static String _getErrorMessage(ValidationError error) {
     return switch (error.errorType) {
       ValidationErrorType.storeNotFound => '店舗情報が見つかりませんでした',
-      ValidationErrorType.networkError =>
-        'ネットワークエラーが発生しました\n時間をおいて再度お試しください',
+      ValidationErrorType.networkError => 'ネットワークエラーが発生しました\n時間をおいて再度お試しください',
       ValidationErrorType.insufficientBalance => '残高が不足しています',
       ValidationErrorType.cartEmpty => 'カートに商品が入っていません',
       ValidationErrorType.unknown => '予期しないエラーが発生しました\n${error.message}',
@@ -75,6 +68,12 @@ class OrderDialogCoordinator {
   /// 決済処理中に発生したエラーを表示します。
   /// Phase 2のProvider統合時に使用されます。
   static void showSettlementError(BuildContext context, String message) {
-    showErrorDialog(context, '決済処理中にエラーが発生しました\n$message');
+    // 一般的な失敗の文言（前置きと同じ文）は、そのまま 1 回だけ出す。重複させない
+    final text = message.startsWith(_settlementErrorPrefix)
+        ? message
+        : '$_settlementErrorPrefix\n$message';
+    showErrorDialog(context, text);
   }
+
+  static const String _settlementErrorPrefix = '決済処理中にエラーが発生しました';
 }

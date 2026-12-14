@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../constants/design_tokens.g.dart';
+import '../../../shared/widgets/texts/my_custom_text.dart';
+
 class BubbleWidget extends StatelessWidget {
   const BubbleWidget({
     super.key,
@@ -161,65 +164,74 @@ class TailPainter extends CustomPainter {
   int get hashCode => _hashCode;
 }
 
-// 使用例のサンプルWidget（修正版）
+/// 吹き出しを入れる CustomInfoWindow の枠の高さ。文字が 1.3 倍でも収まる値にする（#1397）
+const double bubbleFrameHeight = 150;
+
+// 店舗マーカーの吹き出し。店名（太字）と住所を左に、右端に「>」を置く。
 class Bubble extends StatelessWidget {
-  const Bubble({super.key, required this.storeName});
+  const Bubble({super.key, required this.storeName, required this.width, this.onTap});
+
   final String storeName;
+
+  /// 吹き出し本文の幅（呼び出し側が responsiveDimensionsProvider から渡す）
+  final double width;
+
+  /// 吹き出し全体（しっぽを含む）をタップしたときの処理
+  final VoidCallback? onTap;
+
+  // 店舗データ（storeData）に住所がないため、全店舗共通の仮の固定値
+  static const String _placeholderAddress = '東京都 中央区 日本橋2-5-1\n日本橋高島屋S.C.新館1階';
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisAlignment: .center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 基本的な使用例
-          BubbleWidget(
-            borderColor: Colors.white,
-            shadow: BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-            child: SizedBox(
-              width: MediaQuery.sizeOf(context).width * 0.7,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: .start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.store, color: Colors.blue, size: 20),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          storeName,
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    '東京都 中央区 日本橋2-5-1\n日本橋高島屋S.C.新館1階',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: .spaceBetween,
-                    children: const [
-                      Text('詳細を見る', style: TextStyle(color: Colors.blue, fontSize: 12)),
-                      Icon(Icons.arrow_forward_ios, size: 12, color: Colors.blue),
-                    ],
-                  ),
-                ],
+    return GestureDetector(
+      onTap: onTap,
+      child: BubbleWidget(
+        // 本物の吹き出しは枠線なし
+        borderWidth: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        shadow: BoxShadow(
+          color: Colors.black.withOpacity(0.1),
+          blurRadius: 8,
+          offset: const Offset(0, 2),
+        ),
+        child: SizedBox(
+          width: width,
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    MyCustomText(
+                      text: storeName,
+                      fontSize: DesignTokens.typographyFontSizeBody,
+                      fontWeight: FontWeight.bold,
+                      textColor: DesignTokens.colorSemanticTextPrimary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    const MyCustomText(
+                      text: _placeholderAddress,
+                      fontSize: DesignTokens.typographyFontSizeSmall,
+                      textColor: DesignTokens.colorSemanticTextSecondary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right,
+                size: 32,
+                color: DesignTokens.colorSemanticTextSecondary,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

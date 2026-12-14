@@ -58,6 +58,9 @@
 - `Supabase.initialize` で、セッションの保存先に `SecureSessionStorage` を指定する。
 - 保存済みのセッションがあれば、起動時に復元され、`initialSession` が発火する。
 - FCM トークンの登録は、この `initialSession` を契機に走る（0003）。
+- Crashlytics のユーザー識別子は、`CrashlyticsUserSyncService` が認証状態の変化で設定・消去する（ログイン手段によらない）。
+    - `initialSession`（セッションあり）・`signedIn` で、UUID を設定する。
+    - `initialSession`（セッションなし）・`signedOut`・`userDeleted` で、消す。
 
 ```mermaid
 sequenceDiagram
@@ -66,6 +69,7 @@ sequenceDiagram
     participant SB as Supabase（supabase_flutter）
     participant SS as SecureSessionStorage<br/>(Keychain / EncryptedSharedPreferences)
     participant FS as FcmTokenSyncService
+    participant CS as CrashlyticsUserSyncService
     participant UI as 画面（authStateProvider）
 
     App->>AI: initializeApp()
@@ -73,6 +77,7 @@ sequenceDiagram
     SB->>SS: 保存済みのセッションを読む
     SS-->>SB: セッション / なし
     SB-->>FS: onAuthStateChange（initialSession）
+    SB-->>CS: onAuthStateChange（initialSession）→ 識別子を設定
     SB-->>UI: onAuthStateChange（initialSession）
     FS->>FS: セッションがあれば FCM トークンを登録
     AI->>AI: purgeLegacyCredentials()（旧方式のログイン情報を削除。セッションには触れない）
@@ -82,7 +87,8 @@ sequenceDiagram
 
 - 入力は、メールアドレスとパスワード。どちらも空でなければ、「ログイン」ボタンが有効になる。
 - 送信すると、`AuthService.signInWithEmailAndPassword` が `signInWithPassword` を呼ぶ。
-- 成功すると、Crashlytics にユーザー識別子（UUID）を設定する。失敗すると、「サインイン失敗」を記録する（メールアドレス・パスワードは記録しない）。
+- 失敗すると、`AuthService` が「サインイン失敗」を Crashlytics に記録する（メールアドレス・パスワードは記録しない）。
+- 成功時の Crashlytics のユーザー識別子（UUID）の設定は、認証状態の変化（3.1）で行う。`AuthService` は行わない。
 
 ```mermaid
 sequenceDiagram
@@ -91,6 +97,7 @@ sequenceDiagram
     participant AS as AuthService
     participant SB as Supabase Auth
     participant FS as FcmTokenSyncService
+    participant CS as CrashlyticsUserSyncService
 
     U->>UI: メールアドレスとパスワードを入力し、「ログイン」
     UI->>UI: キーボードを閉じ、ローディングを表示
@@ -98,8 +105,8 @@ sequenceDiagram
     AS->>SB: signInWithPassword
     alt 成功
         SB-->>AS: セッション
-        AS->>AS: Crashlytics にユーザー ID（UUID）を設定
         SB-->>FS: onAuthStateChange（signedIn）→ FCM トークンを登録
+        SB-->>CS: signedIn → 識別子を設定
         UI-->>U: ホーム画面へ遷移
     else 失敗
         SB-->>AS: 例外
@@ -128,6 +135,7 @@ sequenceDiagram
     participant App as app.dart
     participant SB as supabase_flutter（内部のディープリンク処理）
     participant FS as FcmTokenSyncService
+    participant CS as CrashlyticsUserSyncService
 
     U->>UI: 「Googleログイン」
     UI->>AS: signInWithGoogleOAuth()
@@ -143,6 +151,7 @@ sequenceDiagram
         SB-->>App: onAuthStateChange（signedIn）を最大 5 秒待つ
     end
     SB-->>FS: signedIn → FCM トークンを登録
+    SB-->>CS: signedIn → 識別子を設定
     App-->>U: ホーム画面へ遷移
 ```
 
@@ -176,10 +185,11 @@ sequenceDiagram
 - 設定画面の「ログアウト」から、`AuthService.signOutWithEmailAndPassword()` を呼ぶ。
 - 処理の順序:
     1. この端末の FCM トークンを空にする（行は残す。失敗しても続行する）。
-    2. Crashlytics のユーザー識別子を消す。
-    3. `signOut` を呼ぶ。
+    2. `signOut` を呼ぶ。
 - 完了後、`initialAuthStateProvider` を無効化し（認証状態を取り直せるようにし）、ランチャー画面へ遷移する。
-- `signOut` で `signedOut` が発火すると、`supabase_flutter` が `SecureSessionStorage` の保存済みセッションを削除する。
+- `signOut` で `signedOut` が発火すると、次の 2 つが動く。
+    - `CrashlyticsUserSyncService` が、Crashlytics のユーザー識別子を消す（3.1）。
+    - `supabase_flutter` が `SecureSessionStorage` の保存済みセッションを削除する。
 - 失敗したときは、進行中のダイアログを閉じ、SnackBar「サインアウトに失敗しました。」を出す（3.7）。
 
 ### 3.6 セッションの保存
@@ -199,17 +209,24 @@ sequenceDiagram
 | 場面 | 表示 |
 |---|---|
 | メール・パスワードのログイン失敗（`PlatformException`） | SnackBar「認証処理に失敗しました(メールアドレス)」 |
-| メール・パスワードのログイン失敗（その他の例外） | SnackBar「<例外の内容>:認証処理に失敗(メールアドレス)」 |
-| Google のブラウザ起動の失敗 | SnackBar「認証処理に失敗しました(PlatformException)」または「<例外の内容>:認証処理に失敗しました(OtherException)」 |
+| メール・パスワードのログイン失敗（認証情報の誤り） | SnackBar「メールアドレスまたはパスワードが正しくありません」 |
+| ログイン失敗（通信エラー） | SnackBar「通信に失敗しました。電波の良い場所で、もう一度お試しください」 |
+| メール・パスワードのログイン失敗（その他の例外） | SnackBar「認証処理に失敗しました(メールアドレス)」 |
+| Google のブラウザ起動の失敗 | SnackBar「認証処理に失敗しました(PlatformException)」。通信エラー・その他の例外は上の行と同じ文言（その他は「(Google)」） |
 | 設定画面でのログアウトの失敗 | ダイアログを閉じ、SnackBar「サインアウトに失敗しました。」（実装: `setting/main.dart`） |
 | 認証状態の取得の失敗 | 未ログインとして扱う（ログに記録） |
 
+- 例外の内容は画面に出さず、`LoggerService.warn` にだけ残す（変換は `signin/auth_error_message.dart`）。メールアドレス・パスワードはログに出さない。
 - いずれの失敗でも、ローディングは解除する。
 - 非同期処理のあとに画面を操作するときは、`mounted` / `context.mounted` を確認する。
 
 ## 4. 検討した代替案
 
 - 認証後の処理（FCM トークンの登録など）を、ログイン画面と OAuth コールバックの両方に書く案を、認証状態の変化に集約した（[0001 の 3.4.3](0001-passkey-introduction.md)）。
+- 却下: Provider 層で `authStateProvider` を `ref.listen` して識別子を設定する案。理由:
+    - `authStateProvider` はストリームのエラーを `null` に置き換えるため（`_authStateErrorFallbackTransformer`）、一時的なリフレッシュ失敗でもセッションが残ったまま識別子が消える。
+    - イベントの種類が消えるため、`signedIn` / `initialSession` を契機にすることをテストで直接書けない。
+    - 寿命が Widget の `listen` に依存する。
 - ほかの代替案の記録は、見つからなかった。
 
 ## 5. 横断的関心事
@@ -217,9 +234,9 @@ sequenceDiagram
 | 観点 | 検討内容 |
 |---|---|
 | セキュリティ | セッションは暗号化ストレージ。OAuth は PKCE。ディープリンクは、スキームとホストを検証する。認証情報（メールアドレス・パスワード）は、Crashlytics に記録しない |
-| プライバシー | Crashlytics に、ユーザー ID（UUID）を設定する |
+| プライバシー | Crashlytics に設定するのは、ユーザー ID（UUID）だけ。設定・消去は認証状態の変化（`signedIn` / `initialSession` / `signedOut`）で行い、ログイン手段によらない |
 | 互換性 | リダイレクト先は、debug / release 共通のカスタムスキーム。`https://<ドメイン>/callback` も受け付ける |
-| 可観測性 | `LoggerService`（機密を出さない）と Crashlytics。サインイン失敗とサインアウトを記録する |
+| 可観測性 | `LoggerService`（機密を出さない）と Crashlytics。サインイン失敗とサインアウトを記録する。ユーザー識別子の設定・消去は `CrashlyticsUserSyncService` が、認証状態の変化で行う |
 | テスト | `AuthService` と OAuth コールバックの単体テストは、見当たらない。ログイン画面は、Widget テストと結合テスト（`integration_test/login_flow_cases.dart`）がある |
 
 ## 6. 参考

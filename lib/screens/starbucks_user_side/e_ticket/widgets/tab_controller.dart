@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../e_ticket_available_tab_no_available_message.dart';
 import '../e_ticket_used_tab_tickets.dart';
@@ -100,9 +101,9 @@ class _TabControllerWidgetState extends State<_TabControllerWidget> with TickerP
               indicatorPadding: EdgeInsets.symmetric(horizontal: 3),
               indicatorAnimation: TabIndicatorAnimation.linear,
               indicatorSize: TabBarIndicatorSize.tab, //これだ！（端っこまでIndicator表示）
-              indicatorColor: Colors.green,
+              indicatorColor: DesignTokens.colorSemanticActionPrimary,
               labelColor: Colors.black,
-              unselectedLabelColor: Color(0xFF848484),
+              unselectedLabelColor: DesignTokens.colorSemanticTextMuted,
               tabAlignment: TabAlignment.start,
               tabs: const [
                 SizedBox(

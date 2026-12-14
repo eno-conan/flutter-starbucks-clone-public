@@ -15,7 +15,6 @@
       login_flow_cases.dart            # ログイン画面のフローテスト（実認証）
       pay_tab_cases.dart               # Payタブ：認証済み状態の表示・支払い動線
       home_mobileorder_tab_cases.dart  # モバイルオーダータブ（実データ依存）
-      store_map_tab_cases.dart         # 店舗マップ（GoogleMap の描画がネイティブ依存）
       eticket_cases.dart               # eTicket（実データ依存）
       setting_screen_cases.dart        # 設定画面（実認証依存）
       perf_test.dart                   # サンプル：スクロールパフォーマンス計測（flutter.dev チュートリアル由来）

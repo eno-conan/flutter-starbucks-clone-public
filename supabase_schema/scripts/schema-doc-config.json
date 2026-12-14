@@ -93,12 +93,16 @@
   "erDiagrams": [
     {
       "name": "er_diagram_full",
-      "description": "全テーブルの関連を表示した完全版ER図",
-      "tables": "*"
+      "description": "テーブル間の関連だけを表示した全体図（カラムは機能別の図を参照）",
+      "tables": "*",
+      "overview": true,
+      "highlight": ["auth_users"]
     },
     {
       "name": "er_diagram_user",
       "description": "ユーザー・認証関連",
+      "styled": true,
+      "direction": "LR",
       "tables": [
         "user_profile_details",
         "user_mail_settings",
@@ -112,6 +116,7 @@
     {
       "name": "er_diagram_product",
       "description": "商品・カテゴリ関連",
+      "styled": true,
       "tables": [
         "products",
         "categories",
@@ -124,6 +129,8 @@
     {
       "name": "er_diagram_order",
       "description": "注文・カート関連",
+      "styled": true,
+      "namesOnly": ["orders_archive", "orders_detail_archive"],
       "tables": [
         "orders",
         "orders_detail",
@@ -136,6 +143,9 @@
     {
       "name": "er_diagram_star",
       "description": "スター・リワード関連",
+      "styled": true,
+      "direction": "LR",
+      "namesOnly": ["star_acquisitions_archive", "star_usage_archive"],
       "tables": [
         "star_acquisitions",
         "star_aggregations",
@@ -148,6 +158,8 @@
     {
       "name": "er_diagram_eticket",
       "description": "eチケット関連",
+      "styled": true,
+      "direction": "LR",
       "tables": [
         "user_tickets",
         "e_tickets_promotions",
@@ -158,6 +170,7 @@
     {
       "name": "er_diagram_store",
       "description": "店舗・スタッフ関連",
+      "styled": true,
       "tables": [
         "stores",
         "store_profiles",

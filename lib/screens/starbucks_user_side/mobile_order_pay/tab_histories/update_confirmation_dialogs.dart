@@ -1,21 +1,26 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../constants/my_colors.dart';
 import '../../../../core/models/cart.dart';
 import '../../../../core/models/cart_detail.dart';
 import '../../../../core/models/mobile_order_history.dart';
 import '../../../../core/services/order_dialog_coordinator.dart';
-import '../../../../data/repository/cart.dart';
 import '../../../../services/auth_service.dart';
 import '../../../../services/mobile_order_pay/order_validation_service.dart';
+import '../../../../services/mobile_order_pay/store/update_cart_service.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../mobileorder_tab_container.dart';
 
 /// カート情報を更新してよいか確認
-void askUpdateCurrentStoreAndProductDialog(BuildContext context, MobileOrderHistory orderHistory) {
+void askUpdateCurrentStoreAndProductDialog(
+  BuildContext context,
+  MobileOrderHistory orderHistory, {
+  required AuthService authService,
+  required CartService cartService,
+  required OrderValidationService validationService,
+}) {
   showDialog<void>(
     context: context,
     barrierColor: Colors.black54,
@@ -57,35 +62,33 @@ void askUpdateCurrentStoreAndProductDialog(BuildContext context, MobileOrderHist
                   FilledButton(
                     onPressed: () async {
                       try {
-                        final SupabaseClient supabase = Supabase.instance.client;
-                        final authService = AuthService();
-                        final CartRepository cartRepository = CartRepository(supabase);
                         final userId = authService.getUserId();
 
                         // 注文時間外か判定する（ダイアログ表示中に時間が経過した場合に対応）
-                        final validationService = OrderValidationService.getInstance();
                         final validationResult = await validationService.validateStoreStatus(
                           orderHistory.storeNumber,
                         );
 
-                        if (context.mounted) {
-                          final shouldContinue = OrderDialogCoordinator.showValidationResultDialog(
-                            context,
-                            validationResult,
-                          );
+                        if (!context.mounted) {
+                          return;
+                        }
 
-                          if (!shouldContinue) {
-                            // 確認ダイアログを閉じる
-                            Navigator.of(context).pop();
-                            return;
-                          }
+                        final shouldContinue = OrderDialogCoordinator.showValidationResultDialog(
+                          context,
+                          validationResult,
+                        );
+
+                        if (!shouldContinue) {
+                          // 確認ダイアログを閉じる
+                          Navigator.of(context).pop();
+                          return;
                         }
 
                         // カート情報を削除
-                        await cartRepository.clearUserCart(userId);
+                        await cartService.clearUserCart(userId);
 
                         // 再注文内容でカートテーブルを更新
-                        await _setupReorderFromDialog(cartRepository, userId, orderHistory);
+                        await _setupReorderFromDialog(cartService, userId, orderHistory);
 
                         if (kDebugMode) {
                           debugPrint('再注文処理が完了しました');
@@ -97,9 +100,15 @@ void askUpdateCurrentStoreAndProductDialog(BuildContext context, MobileOrderHist
                       }
 
                       // テーブル操作完了後モーダルを閉じる
+                      if (!context.mounted) {
+                        return;
+                      }
                       Navigator.of(context).pop();
 
                       // モバイルオーダートップ（オーダータブ）へ遷移
+                      if (!context.mounted) {
+                        return;
+                      }
                       context.go('${MobileOrderTabContainer.routeName}?tab=0');
                     },
                     style: FilledButton.styleFrom(
@@ -121,7 +130,7 @@ void askUpdateCurrentStoreAndProductDialog(BuildContext context, MobileOrderHist
 
 /// 再注文のセットアップ処理（ダイアログ用）
 Future<void> _setupReorderFromDialog(
-  CartRepository cartRepository,
+  CartService cartService,
   String userId,
   MobileOrderHistory orderHistory,
 ) async {
@@ -131,7 +140,7 @@ Future<void> _setupReorderFromDialog(
     storeNumber: orderHistory.storeNumber,
     usage: orderHistory.usage,
   );
-  await cartRepository.upsertCart(cart);
+  await cartService.upsertCart(cart);
 
   // カート詳細情報の設定
   final cartDetails = orderHistory.items.asMap().entries.map((entry) {
@@ -148,5 +157,5 @@ Future<void> _setupReorderFromDialog(
     );
   }).toList();
 
-  await cartRepository.insertCartDetails(cartDetails);
+  await cartService.insertCartDetails(cartDetails);
 }

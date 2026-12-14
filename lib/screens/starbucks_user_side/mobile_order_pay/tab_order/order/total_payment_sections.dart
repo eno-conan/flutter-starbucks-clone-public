@@ -198,7 +198,7 @@ class _CardInfoAndButtonSettlementState extends ConsumerState<CardInfoAndButtonS
         final state = ref.read(orderSettlementProvider);
 
         if (context.mounted) {
-          Navigator.of(context).pop(); // CircularProgressIndicator を閉じる
+          Navigator.of(context, rootNavigator: true).pop(); // CircularProgressIndicator を閉じる
         }
 
         if (state is OrderSettlementSuccess) {

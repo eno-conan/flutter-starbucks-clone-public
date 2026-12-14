@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../shared/widgets/headers/fixed_header.dart';
 import 'widgets/carousel_section.dart';
 import 'widgets/digital_card_gift_section.dart';
@@ -27,7 +28,7 @@ class _Contents extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: Color(0xFFF4F4F4),
+      color: DesignTokens.colorSemanticBackgroundSubtle,
       child: Column(
         spacing: 5,
         children: const [

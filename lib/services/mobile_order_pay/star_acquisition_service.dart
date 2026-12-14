@@ -1,51 +1,28 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../constants/supabase_rpcs.dart';
-import '../../constants/supabase_tables.dart';
+
+import '../../core/services/logger_service.dart';
+import '../../data/repository/star_acquisition_repository.dart';
 
 ///スター獲得時のデータを扱うサービス
 class StarAcquisitionService {
-  StarAcquisitionService(this._supabaseClient);
-  final SupabaseClient _supabaseClient;
-
-  // シングルトンインスタンス
-  static StarAcquisitionService? _instance;
-
-  // シングルトンインスタンスを取得する
-  static StarAcquisitionService getInstance() {
-    if (_instance == null) {
-      final supabase = Supabase.instance.client;
-      _instance = StarAcquisitionService(supabase);
-    }
-    return _instance!;
-  }
+  StarAcquisitionService(this._supabase, this._starAcquisitionRepository);
+  final SupabaseClient _supabase;
+  final StarAcquisitionRepository _starAcquisitionRepository;
 
   /// 星獲得データをテーブルに挿入する
-  Future<void> insertStarAcquisition({
-    required String orderId,
-    required int category,
-    required int priceWithTax,
-  }) async {
+  ///
+  /// 付与するスター数はサーバー側（RPC）が注文の税込金額から計算するため、クライアントは送らない。
+  Future<void> insertStarAcquisition({required String orderId}) async {
     // ログインユーザーのIDを取得
-    final userId = _supabaseClient.auth.currentUser?.id;
+    final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
       throw Exception('ユーザーがログインしていません');
     }
 
-    // 60円で割り算
-    final double acquiredPoints = (priceWithTax / 60 * 100).truncateToDouble() / 100;
-
     try {
-      // データを挿入(関数呼び出し)
-      await _supabaseClient.rpc<void>(
-        Rpcs.handleStarAcquisition,
-        params: {
-          'p_user_id': userId,
-          'p_order_id': orderId,
-          'p_category': category,
-          'p_acquired_points': acquiredPoints,
-        },
-      );
-    } catch (e) {
+      await _starAcquisitionRepository.insertStarAcquisition(userId: userId, orderId: orderId);
+    } catch (e, stackTrace) {
+      LoggerService.warn('星獲得データの登録に失敗しました: orderId=$orderId', e, stackTrace);
       throw Exception('Failed to insert star acquisition data: $e');
     }
   }
@@ -53,14 +30,9 @@ class StarAcquisitionService {
   /// 特定ユーザーの星獲得履歴を取得する（オプション機能）
   Future<List<Map<String, dynamic>>> getStarAcquisitionsByUserId(String userId) async {
     try {
-      final response = await _supabaseClient
-          .from(Tables.starAcquisitions)
-          .select()
-          .eq('user_id', userId)
-          .order('created_at', ascending: false);
-
-      return response;
-    } catch (e) {
+      return await _starAcquisitionRepository.getByUserId(userId);
+    } catch (e, stackTrace) {
+      LoggerService.warn('星獲得履歴の取得に失敗しました', e, stackTrace);
       throw Exception('Failed to get star acquisitions: $e');
     }
   }

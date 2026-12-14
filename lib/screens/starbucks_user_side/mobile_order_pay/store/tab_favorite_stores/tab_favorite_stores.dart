@@ -5,9 +5,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../../constants/my_colors.dart';
 import '../../../../../core/models/store_mobile_order.dart';
+import '../../../../../provider/service_providers.dart';
 import '../../../../../services/mobile_order_pay/store/store_cache_service.dart';
 import '../../../../../services/mobile_order_pay/store/tab_favorite_stores_service.dart';
-import '../../../../../services/mobile_order_pay/store/update_cart_service.dart';
 import '../../../../../shared/widgets/buttons/store_select_button.dart';
 import '../../../../../shared/widgets/texts/my_custom_text.dart';
 import '../../mobileorder_tab_container.dart';
@@ -24,7 +24,7 @@ class StoreSelectTabFavoriteStore extends ConsumerStatefulWidget {
 }
 
 class _StoreSelectTabFavoriteStoreState extends ConsumerState<StoreSelectTabFavoriteStore> {
-  final StoreCacheService cacheService = StoreCacheService();
+  late final StoreCacheService cacheService;
   List<StoreMobileOrder> _stores = [];
   Map<String, bool> favoriteStatusMap = {}; // storeNumberをキーにお気に入りステータスを管理
   bool _isLoading = true;
@@ -38,6 +38,7 @@ class _StoreSelectTabFavoriteStoreState extends ConsumerState<StoreSelectTabFavo
   @override
   void initState() {
     super.initState();
+    cacheService = ref.read(storeCacheServiceProvider);
     _loadData();
   }
 
@@ -227,7 +228,9 @@ class _StoreSelectTabFavoriteStoreState extends ConsumerState<StoreSelectTabFavo
                                   onPressed: () async {
                                     // カートテーブルデータを追加/挿入
                                     try {
-                                      await CartService.addToCartAndNavigate(store: store);
+                                      await ref
+                                          .read(cartServiceProvider)
+                                          .addToCartAndNavigate(store: store);
                                       if (context.mounted) {
                                         context.go(
                                           '${MobileOrderTabContainer.routeName}${MobileOrderPickupMethod.routeName}',

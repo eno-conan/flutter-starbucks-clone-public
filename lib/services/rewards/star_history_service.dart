@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/models/purchase_history.dart';
+import '../../core/services/logger_service.dart';
 
 // 購入履歴を取得するサービスクラス
 class StarRewardExpirationDateRetainedStarsHistoriesService {
@@ -103,7 +104,8 @@ class StarRewardExpirationDateRetainedStarsHistoriesService {
           .map((entry) => MonthlyPurchaseHistory(month: entry.key, purchases: entry.value))
           .toList()
         ..sort((a, b) => b.month.compareTo(a.month)); // 月で降順ソート
-    } catch (e) {
+    } catch (e, stackTrace) {
+      LoggerService.warn('購入履歴の取得に失敗しました', e, stackTrace);
       throw Exception('購入履歴の取得に失敗しました: $e');
     }
   }

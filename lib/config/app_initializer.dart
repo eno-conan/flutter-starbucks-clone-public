@@ -4,15 +4,19 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_performance/firebase_performance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_sign_in/google_sign_in.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../constants/id_keys.dart';
+import '../core/services/auth/secure_session_storage.dart';
+import '../services/auth_service.dart';
 import 'fcm_initializer.dart';
 import 'firebase_options.dart';
 import 'supabase_http_client.dart';
 
 class AppInitializer {
+  static bool _isInitialized = false;
+
   @pragma('vm:entry-point')
   static Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
@@ -20,11 +24,19 @@ class AppInitializer {
 
   /// 全ての初期化処理を実行
   static Future<void> initializeApp() async {
+    if (_isInitialized) {
+      return;
+    }
+    _isInitialized = true;
     // 🔥 まず最初にFirebaseを初期化（Performance監視より前に！）
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
     // 🆕 Firebase初期化直後にCrashlyticsを設定
     FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterError;
+
+    // アプリバージョンをCrashlyticsのカスタムキーに設定
+    final packageInfo = await PackageInfo.fromPlatform();
+    await FirebaseCrashlytics.instance.setCustomKey('app_version', packageInfo.version);
 
     // FirebasePerformance
     final appStartTrace = FirebasePerformance.instance.newTrace('app_initialization');
@@ -43,11 +55,14 @@ class AppInitializer {
       await Future.wait([
         _initFCM(),
         _initSupabase(),
-        _initGoogleSignIn(),
         _setOrientations(),
       ], eagerError: true); // エラーがあれば即座に失敗
 
       await parallelInitTrace.stop();
+
+      // パスキー移行: 旧 local_auth 方式で端末に保存していたパスワード原本を削除する。
+      // Supabase 初期化後に実行するが、セッション（supabase_session）には触れない。
+      await AuthService.purgeLegacyCredentials();
 
       // 成功時にカウンターを増加
       appStartTrace.incrementMetric('successful_initialization', 1);
@@ -98,6 +113,7 @@ class AppInitializer {
         url: AppConstants.supabaseUrl,
         anonKey: AppConstants.supabaseAnonKey,
         httpClient: SupabaseHttpClient(),
+        authOptions: FlutterAuthClientOptions(localStorage: SecureSessionStorage()),
       );
       supabaseTrace.incrementMetric('supabase_init_success', 1);
     } catch (e, stackTrace) {
@@ -106,26 +122,6 @@ class AppInitializer {
       rethrow;
     } finally {
       await supabaseTrace.stop();
-    }
-  }
-
-  // Google Sign-In初期化
-  static Future<void> _initGoogleSignIn() async {
-    final googleSignInTrace = FirebasePerformance.instance.newTrace('google_signin_initialization');
-    await googleSignInTrace.start();
-
-    try {
-      await GoogleSignIn.instance.initialize(
-        clientId: AppConstants.googleClientId,
-        serverClientId: AppConstants.googleWebServerClientId,
-      );
-      googleSignInTrace.incrementMetric('google_signin_init_success', 1);
-    } catch (e, stackTrace) {
-      googleSignInTrace.incrementMetric('google_signin_init_error', 1);
-      await FirebaseCrashlytics.instance.recordError(e, stackTrace);
-      rethrow;
-    } finally {
-      await googleSignInTrace.stop();
     }
   }
 

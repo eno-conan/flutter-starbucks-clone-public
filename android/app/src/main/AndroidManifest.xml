@@ -7,7 +7,9 @@
     <!-- flutter_local_notifications -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <uses-permission android:name="android.permission.VIBRATE" />    
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 音声入力（チャットで注文）: speech_to_text -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <application
         android:label="すたば"
         android:name="${applicationName}"
@@ -62,6 +64,20 @@
                 <data android:scheme="https" />
                 <data android:host="${FIREBASE_HOSTING_DOMAIN}" />
             </intent-filter>
+            <!-- OAuth HTTPS コールバック用 App Links -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${FIREBASE_HOSTING_DOMAIN}" android:pathPrefix="/callback" />
+            </intent-filter>
+            <!-- OAuth コールバック用 (testingapp://callback) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="testingapp" android:host="callback" />
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
@@ -88,6 +104,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- 音声認識サービスを探すため（Android 11 以降のパッケージ可視性）: speech_to_text -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 </manifest>

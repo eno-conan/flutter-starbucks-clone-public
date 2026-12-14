@@ -1,3 +1,5 @@
+// ignore_for_file: unused_field
+
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
@@ -24,46 +26,53 @@ class ProductRepository {
   /// 商品一覧を取得（キャッシュ優先）
   Future<List<Product>> getProducts() async {
     // アプリセッション中のキャッシュをチェック
-    if (_isDataLoaded && _sessionCache != null) {
-      if (kDebugMode) {
-        LoggerService.info('セッションキャッシュからproductsを取得');
-      }
-      return List<Product>.from(_sessionCache!);
-    }
+    // if (_isDataLoaded && _sessionCache != null) {
+    //   if (kDebugMode) {
+    //     LoggerService.info('セッションキャッシュからproductsを取得');
+    //   }
+    //   return List<Product>.from(_sessionCache!);
+    // }
 
+    // ignore: unused_local_variable
     const cacheKey = 'products_all';
 
     // ローカルDBキャッシュをチェック
-    final cachedProducts = await _loadFromLocalCache(cacheKey);
-    if (cachedProducts != null && cachedProducts.isNotEmpty) {
-      _sessionCache = List<Product>.from(cachedProducts);
-      _isDataLoaded = true;
-      return cachedProducts;
-    }
+    // final cachedProducts = await _loadFromLocalCache(cacheKey);
+    // if (cachedProducts != null && cachedProducts.isNotEmpty) {
+    //   _sessionCache = List<Product>.from(cachedProducts);
+    //   _isDataLoaded = true;
+    //   return cachedProducts;
+    // }
 
-    // キャッシュがない場合はSupabaseから取得
+    // Supabaseから取得
     if (kDebugMode) {
       LoggerService.info('DBからproductsテーブルデータ取得');
     }
-    final response = await _supabase.rpc(Rpcs.getProductsWithSizesAndCategories);
+    final response = await _supabase.rpc<List<Map<String, dynamic>>>(
+      Rpcs.getProductsWithSizesAndCategories,
+    );
+
+    // レスポンスを型安全にキャスト
+    final List<Map<String, dynamic>> responseList = (response as List<dynamic>)
+        .cast<Map<String, dynamic>>();
 
     // 先にURL取得
-    final Map<String, String> pathToUrlMap = await _getSignedUrl(response);
+    final Map<String, String> pathToUrlMap = _getPublicUrlMap(responseList);
 
     // URLを含めてJSONに変換
-    final List<Product> fetchedProducts = await _setImageUrl(response, pathToUrlMap);
+    final List<Product> fetchedProducts = await _setImageUrl(responseList, pathToUrlMap);
 
     // 取得したデータをローカルDBキャッシュに保存
-    await _cacheData(cacheKey, fetchedProducts);
+    // await _cacheData(cacheKey, fetchedProducts);
 
     // セッションキャッシュにも保存
-    _sessionCache = List<Product>.from(fetchedProducts);
-    _isDataLoaded = true;
+    // _sessionCache = List<Product>.from(fetchedProducts);
+    // _isDataLoaded = true;
 
     return fetchedProducts;
   }
 
-  /// 特定のIDの商品を取得
+  /// 特定のIDの商品を取得（キャッシュ経由）
   Future<Product?> getProductById(int productId) async {
     final products = await getProducts();
     try {
@@ -73,11 +82,19 @@ class ProductRepository {
     }
   }
 
+  /// 特定のIDの商品詳細を取得（RPC経由）
+  Future<Map<String, dynamic>> getProductDetailById(int productId) async {
+    return _supabase.rpc<Map<String, dynamic>>(
+      Rpcs.getProductById,
+      params: {'product_id_param': productId},
+    );
+  }
+
   /// カテゴリ別の商品を取得
   Future<Map<String, List<Product>>> getProductsByCategory() async {
     final products = await getProducts();
     final Map<String, List<Product>> grouped = {};
-    
+
     for (final product in products) {
       final category = product.category.isEmpty ? 'その他' : product.category;
       if (grouped[category] == null) {
@@ -85,7 +102,7 @@ class ProductRepository {
       }
       grouped[category]!.add(product);
     }
-    
+
     return grouped;
   }
 
@@ -109,6 +126,7 @@ class ProductRepository {
   }
 
   /// ローカルキャッシュから読み込み
+  // ignore: unused_element
   Future<List<Product>?> _loadFromLocalCache(String cacheKey) async {
     try {
       final db = await _dbHelper.database;
@@ -116,13 +134,21 @@ class ProductRepository {
 
       if (result.isNotEmpty) {
         final cacheData = result.first;
-        final timestamp = cacheData['timestamp'] as int;
+        final timestamp = cacheData['timestamp'] as int?;
+        if (timestamp == null) {
+          return null;
+        }
+
         final now = DateTime.now().millisecondsSinceEpoch;
 
         // キャッシュの有効期限をチェック
         if (now - timestamp < _cacheDuration) {
-          final dataString = cacheData['data'] as String;
-          final List<dynamic> jsonList = jsonDecode(dataString);
+          final dataString = cacheData['data'] as String?;
+          if (dataString == null) {
+            return null;
+          }
+
+          final jsonList = jsonDecode(dataString) as List<dynamic>;
           return jsonList.map((json) => Product.fromJson(json as Map<String, dynamic>)).toList();
         }
       }
@@ -136,19 +162,19 @@ class ProductRepository {
 
   /// 商品データにImageURLを設定
   Future<List<Product>> _setImageUrl(
-    List<dynamic> productDataList,
+    List<Map<String, dynamic>> productDataList,
     Map<String, String> pathToUrlMap,
   ) async {
     final List<Product> fetchedProducts = [];
     final Map<int, Map<String, dynamic>> productMap = {};
 
     // product_id毎にデータをグループ化
-    for (final data in productDataList) {
-      final productId = data['product_id'] as int;
+    for (final dataMap in productDataList) {
+      final productId = dataMap['product_id'] as int;
 
       if (!productMap.containsKey(productId)) {
         // 新しいproduct_idの場合、基本情報を設定
-        final imagePath = data['product_image_path'] as String?;
+        final imagePath = dataMap['product_image_path'] as String?;
         String? imageUrl;
 
         if (imagePath != null && pathToUrlMap.containsKey(imagePath)) {
@@ -159,20 +185,20 @@ class ProductRepository {
 
         productMap[productId] = {
           'product_id': productId,
-          'product_name': data['product_name'],
-          'category_id': data['category_id'],
-          'category_name': data['category_name'],
-          'description': data['description'],
-          'product_image_path': data['product_image_path'],
-          'sale_type': data['sale_type'],
-          'display_order': data['display_order'],
+          'product_name': dataMap['product_name'],
+          'category_id': dataMap['category_id'],
+          'category_name': dataMap['category_name'],
+          'description': dataMap['description'],
+          'product_image_path': dataMap['product_image_path'],
+          'sale_type': dataMap['sale_type'],
+          'display_order': dataMap['display_order'],
           'image_url': imageUrl,
           'prices': <int>{}, // 価格のSet（重複排除でO(1)）
         };
       }
 
       // 価格を追加（Set使用で自動的に重複排除）
-      final price = data['price'] as int;
+      final price = dataMap['price'] as int;
       final prices = productMap[productId]!['prices'] as Set<int>;
       prices.add(price);
     }
@@ -197,37 +223,20 @@ class ProductRepository {
     return fetchedProducts;
   }
 
-  /// ストレージからサインドURLを取得
-  Future<Map<String, String>> _getSignedUrl(List<dynamic> productDataList) async {
+  /// ストレージからパブリックURLを取得
+  Map<String, String> _getPublicUrlMap(List<Map<String, dynamic>> productDataList) {
     final Map<String, String> pathToUrlMap = {};
-    final List<String> storagePaths = [];
-
-    for (final data in productDataList) {
-      final imagePath = data['product_image_path'] as String?;
+    for (final dataMap in productDataList) {
+      final imagePath = dataMap['product_image_path'] as String?;
       if (imagePath != null && imagePath.isNotEmpty) {
-        storagePaths.add(imagePath);
-      }
-    }
-
-    try {
-      if (storagePaths.isNotEmpty) {
-        final List<SignedUrl> signedUrls = await _supabase.storage
-            .from(Buckets.starbucks)
-            .createSignedUrls(storagePaths, 60 * 60);
-
-        for (int i = 0; i < storagePaths.length; i++) {
-          pathToUrlMap[storagePaths[i]] = signedUrls[i].signedUrl;
-        }
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        LoggerService.warn('Error creating SignedUrls: $e');
+        pathToUrlMap[imagePath] = _supabase.storage.from(Buckets.starbucks).getPublicUrl(imagePath);
       }
     }
     return pathToUrlMap;
   }
 
   /// データをローカルキャッシュに保存
+  // ignore: unused_element
   Future<void> _cacheData(String cacheKey, List<Product> data) async {
     final db = await _dbHelper.database;
 

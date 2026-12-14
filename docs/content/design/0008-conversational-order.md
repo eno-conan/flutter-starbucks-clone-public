@@ -21,7 +21,6 @@
 | カタログ取得・カート反映 | `.../conversational_order_service.dart` |
 | 音声入力 | `.../speech_input.dart` / `speech_to_text_input.dart` / `lib/provider/speech_input_provider.dart` |
 | 発話解釈サーバー（本番） | `supabase_schema/supabase/functions/orderAssistant/`（Edge Function。Claude を呼ぶ） |
-| 発話解釈サーバー（比較用） | `server/order_assistant/`（Genkit の Dart サーバー） |
 
 ## 要約（TL;DR）
 
@@ -64,7 +63,7 @@
 
 | 層 | 責任 | 備考 |
 |---|---|---|
-| 画面 | 吹き出し・選択肢・入力欄・音声ボタン・カートへの反映ボタン | 「模擬注文：試験中の機能です。」を常時表示 |
+| 画面 | 吹き出し・選択肢・入力欄・音声ボタン・カートへの反映ボタン | 「模擬注文：試験中の機能です。」と、入力内容が外部の AI サービス（Anthropic）へ送られる旨を常時表示 |
 | `ConversationalOrderNotifier` | 会話・下書き・取り消し履歴の保持。1 回の発話の処理（`_run`） | 画面を離れても会話を保持する |
 | `OrderAssistantGateway` | 発話を意図と変更案に変換する | 実装は、リモート・スタブ・フォールバック |
 | `OrderTurnResponder` | 意図ごとの応答（返信・下書き・選択肢の種類）を決める | モデルを使わない |
@@ -285,7 +284,7 @@ sequenceDiagram
 | モデルに、カタログの ID・価格まで返させる | 不採用 | 誤り・改ざんが、そのまま注文に入る。アプリで再照合する |
 | モデルに、返信の文章をすべて作らせる | 不採用 | 価格・完了の誤案内を防げない。`other` の返信だけを、規則で検証して許す |
 | クライアントから、Anthropic API を直接呼ぶ | 不採用 | API キーを端末に置けない。認証・レート制限もサーバーで行う |
-| Genkit の Dart サーバー（Cloud Run） | 比較用に残置 | intent と reply を返さず、`history` / `categoryNames` も扱わない。契約は同期していない |
+| Genkit の Dart サーバー（Cloud Run） | 不採用（削除済み） | intent と reply を返さず、`history` / `categoryNames` も扱わない。比較用に残していたが、Cloud Run へのデプロイが一度も成功せず使われていなかったため、2026-11-17 にコードとワークフローを削除した |
 | スタブ（ルールベース）だけ | フォールバックとして採用 | モデルが止まっても、注文を続けられる |
 
 ## 5. 横断的関心事
@@ -293,16 +292,16 @@ sequenceDiagram
 | 観点 | 検討内容 |
 |---|---|
 | セキュリティ | 認証は `getUser` で検証し、本文の利用者 ID は使わない。プロンプトインジェクションは、出力を許可値・カタログで再照合し、`reply` を規則で検証して抑える。注文の確定は、モデルにできない |
-| プライバシー | 発話本文は、アプリのログにもサーバーのログにも残さない。ただし、発話・会話履歴・商品名・店舗名は、Anthropic API へ送られる |
+| プライバシー | 発話本文は、アプリのログにもサーバーのログにも残さない。ただし、発話・会話履歴（直近 6 件）・下書き・商品名・店舗名の候補は、Anthropic API へ送られる。画面の注意書きで、送信先を利用者に伝える（#1123）。音声入力は端末の音声認識（`speech_to_text`）を使い、端末・OS によっては認識がクラウドで行われる（画面には未記載）。プライバシーポリシーへの記載の有無は、リポジトリからは確認できていない |
 | 費用 | 利用者ごとの回数制限は、インスタンスのメモリだけ。費用の上限は、Anthropic Console の支出上限で別に設定する |
 | 可用性 | 失敗はスタブに切り替える。ただし、切り替わったことは利用者にも運用にも通知されない（ログのみ） |
-| 互換性 | `ORDER_ASSISTANT_URL` が、Edge Function でも Dart サーバーでも動くように、同じ契約（Genkit 形式）で通信する |
+| 互換性 | `ORDER_ASSISTANT_URL` の接続先とは、Genkit のフロー呼び出し形式（`{"data": 入力}` → `{"result": 出力}`）で通信する |
 | 可観測性 | サーバーは、リクエスト ID・モデル・処理時間・トークン量・結果を構造化ログに出す。アプリは `intent` の種類だけを残す |
-| テスト | アプリ側は、Provider・Resolver・Responder・Planner・Gateway・音声入力・画面の単体 / Widget テストがある。Edge Function のテストは `npm run oa:test`（`supabase_schema/`）で動かすが、CI のワークフローには見当たらない（`deploy-edge-functions.yml` は `deno check` のみ）。評価（`oa:eval`）は手動 |
+| テスト | アプリ側は、Provider・Resolver・Responder・Planner・Gateway・音声入力・画面の単体 / Widget テストがある。Edge Function のテストは `npm run oa:test`（`supabase_schema/`）で動かす。CI でも `deploy-edge-functions.yml` の `check` ジョブが `node --test` で実行する（Issue #1223）。評価（`oa:eval`）は手動 |
 | 移行 | 該当なし（新機能。「試験中」の表示を外す基準は、決まっていない） |
 
 ## 6. 参考
 
 - [0006: モバイルオーダー](0006-mobile-order.md)
 - `supabase_schema/supabase/functions/README.md`（`orderAssistant` の節: 契約・評価・環境変数）
-- `.github/workflows/deploy-edge-functions.yml`、`deploy-order-assistant.yml`
+- `.github/workflows/deploy-edge-functions.yml`

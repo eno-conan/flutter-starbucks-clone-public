@@ -19,9 +19,8 @@ class UsedETicketsTab extends ConsumerWidget {
       slivers: [
         // チケットリスト
         ticketsAsync.when(
-          loading: () => const SliverFillRemaining(
-            child: Center(child: CircularProgressIndicator()),
-          ),
+          loading: () =>
+              const SliverFillRemaining(child: Center(child: CircularProgressIndicator())),
           error: (error, stack) => const SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: 15, vertical: 20),
             sliver: SliverToBoxAdapter(
@@ -47,16 +46,13 @@ class UsedETicketsTab extends ConsumerWidget {
             return SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 20),
               sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final ticket = tickets[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 20),
-                      child: UsedTicketCard(ticket: ticket),
-                    );
-                  },
-                  childCount: tickets.length,
-                ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final ticket = tickets[index];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: UsedTicketCard(ticket: ticket),
+                  );
+                }, childCount: tickets.length),
               ),
             );
           },
@@ -79,8 +75,9 @@ class UsedTicketCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 画像URLの決定（nullの場合はデフォルト画像を使用）
-    final imageUrl =
-        (ticket.imageUrl != null && ticket.imageUrl!.isNotEmpty) ? ticket.imageUrl! : _defaultTicketImage;
+    final imageUrl = (ticket.imageUrl != null && ticket.imageUrl!.isNotEmpty)
+        ? ticket.imageUrl!
+        : _defaultTicketImage;
 
     // 使用日時のフォーマット（yy/MM/dd形式）
     final formattedUsedAt = DateFormat('yy/MM/dd').format(ticket.usedAt);
@@ -96,10 +93,7 @@ class UsedTicketCard extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: ColorFiltered(
-                  colorFilter: ColorFilter.mode(
-                    Colors.grey.withOpacity(0.5),
-                    BlendMode.saturation,
-                  ),
+                  colorFilter: ColorFilter.mode(Colors.grey.withOpacity(0.5), BlendMode.saturation),
                   child: Image.network(
                     imageUrl,
                     width: double.infinity,
@@ -147,11 +141,7 @@ class UsedTicketCard extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           // 使用日時
-          MyCustomText(
-            text: '使用日 $formattedUsedAt',
-            fontSize: 14,
-            textColor: Colors.grey[600],
-          ),
+          MyCustomText(text: '使用日 $formattedUsedAt', fontSize: 14, textColor: Colors.grey[600]),
         ],
       ),
     );

@@ -177,6 +177,46 @@ function mermaidConstraint(table, column) {
 
 const AUTH_USERS_NODE = 'auth_users';
 
+/**
+ * 整えた ER図の見た目。色は design/tokens.json のブランドカラーに合わせる。
+ * 横に伸びないよう ELK で並べる（ELK 非対応のビューアでは標準レイアウトになる）。
+ */
+const styledHeader = (direction) => [
+  '---',
+  'config:',
+  '  layout: elk',
+  '  look: classic',
+  '  theme: base',
+  '  themeVariables:',
+  "    primaryColor: '#FFFFFF'",
+  "    primaryBorderColor: '#8A9A94'",
+  "    primaryTextColor: '#1E3932'",
+  "    lineColor: '#8A9A94'",
+  '---',
+  'erDiagram',
+  `    direction ${direction}`,
+];
+const HIGHLIGHT_STYLE = 'fill:#D4E9E2,stroke:#006241,stroke-width:2px';
+const NAMES_ONLY_STYLE = 'fill:#F2F0EB,stroke:#8A9A94,stroke-dasharray:4 4';
+
+/** 指定テーブルにスタイルを当てる行を返す（対象がなければ空） */
+function classLines(name, style, targets) {
+  return targets.length > 0 ? [`    classDef ${name} ${style}`, `    class ${targets.join(',')} ${name}`] : [];
+}
+
+/** 全体図はカラムを載せず、関連を持つテーブルの名前だけを並べる */
+function renderOverview(diagram, entityNames, relations) {
+  const pairs = relations.map((r) => r.replace(/ : ".*"$/, ' : ""'));
+  const related = new Set(pairs.flatMap((r) => r.trim().split(' ').filter((w) => /^\w+$/.test(w))));
+  const isolated = entityNames.filter((n) => !related.has(n));
+
+  const lines = [...styledHeader('LR'), ...[...new Set(pairs)].sort(), ''];
+  if (isolated.length > 0) lines.push(`    %% 関連がないため省略: ${isolated.join(', ')}`);
+  const highlight = (diagram.highlight || []).filter((n) => related.has(n));
+  lines.push(...classLines('focus', HIGHLIGHT_STYLE, highlight));
+  return `${lines.join('\n')}\n`;
+}
+
 function renderErDiagram(diagram, tables, config) {
   const excluded = new Set(config.excludeTables || []);
   const available = tables.filter((t) => !t.isMaterializedView && !excluded.has(t.name));
@@ -190,7 +230,8 @@ function renderErDiagram(diagram, tables, config) {
         });
 
   const names = new Set(selected.map((t) => t.name));
-  const lines = ['erDiagram'];
+  const lines = diagram.styled ? styledHeader(diagram.direction || 'TB') : ['erDiagram'];
+  const namesOnly = new Set(diagram.namesOnly || []);
 
   // --- リレーション ---
   let referencesAuthUsers = false;
@@ -210,6 +251,9 @@ function renderErDiagram(diagram, tables, config) {
       relations.push(`    ${parent} ${cardinality} ${table.name} : "${fk.columns.join(', ')}"`);
     }
   }
+  if (diagram.overview) {
+    return renderOverview(diagram, selected.map((t) => t.name), relations);
+  }
   lines.push(...[...new Set(relations)].sort());
   lines.push('');
 
@@ -221,6 +265,10 @@ function renderErDiagram(diagram, tables, config) {
     lines.push('');
   }
   for (const table of selected) {
+    if (namesOnly.has(table.name)) {
+      lines.push(`    ${table.name}`, '');
+      continue;
+    }
     lines.push(`    ${table.name} {`);
     for (const col of table.columns) {
       const constraint = mermaidConstraint(table, col);
@@ -232,6 +280,8 @@ function renderErDiagram(diagram, tables, config) {
     lines.push('    }');
     lines.push('');
   }
+
+  lines.push(...classLines('muted', NAMES_ONLY_STYLE, [...namesOnly]));
 
   return lines.join('\n').replace(/\n+$/, '\n');
 }

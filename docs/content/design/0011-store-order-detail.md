@@ -104,7 +104,7 @@ sequenceDiagram
 - 状態の更新は、RPC `update_store_order_status(p_order_id, p_from, p_to)` で行う（#1201 の段階 1。当初は、既存の REST の更新を使う案だった）。
     - 店舗の担当者だけが、自店の注文を `pending → preparing`、`preparing → provided` に進められる。エラーは SQLSTATE で返す（`42501`・`22023`・`P0002`・`55000`）。
     - 防御トリガー `trg_orders_guard_update` が、REST・RPC・`service_role` のどの経路でも、金額などの変更・`user_id` の書き換え・戻す遷移を拒否する。
-    - 段階 1 の間は、旧アプリの REST の更新（RLS `update_own_or_store_orders`）も残る。段階 2 で、このポリシーを外す（実装済み。本番は未適用。6 を参照）。
+    - 段階 1 の間は、旧アプリの REST の更新（RLS `update_own_or_store_orders`）も残る。段階 2 で、このポリシーを外す（適用済み。6 を参照）。
 - アプリのモデル `StoreOrder` に、`createdAt` を足す。`providedStatus` は、`ProvidedStatus` の列挙で扱う（`'null'` のような不正な値は、検出してログに残す）。
 
 ### 3.4 画面
@@ -140,7 +140,7 @@ sequenceDiagram
 | 案 | 長所 | 短所 | 判断 |
 |---|---|---|---|
 | A. 状態の更新は、既存の REST の更新を使う（#1200 で採用） | 変更が小さい。既存の RLS と、Push の契機（`pending → preparing`）に、手を入れない | 店舗の担当者が、状態以外の列も更新できる（RLS は列を絞れない）。`provided` から `pending` へ戻すなど、不正な遷移も止められない。戻すと、Push が二重に届く | #1200 の時点の方式。#1201 の段階 1 で、アプリは RPC に切り替え済み。REST の更新は、旧アプリのために、段階 2 まで残り、防御トリガーが守る |
-| B. 状態の更新を、遷移を検証する RPC に集約する | 店舗の所有・遷移（`pending → preparing → provided`）・更新する列を、サーバーで強制できる | 新しい RPC・権限・テストが要り、規模が大きい。RLS の更新ポリシーを締める移行も要る | 段階 1 は実装済み（RPC `update_store_order_status` と防御トリガー `trg_orders_guard_update`。アプリは RPC に切り替え済み）。段階 2 は実装済み（マイグレーション `20261102140000_revoke_update_on_orders_stage2.sql`）。本番は未適用で、適用の前提がある（6 を参照） |
+| B. 状態の更新を、遷移を検証する RPC に集約する | 店舗の所有・遷移（`pending → preparing → provided`）・更新する列を、サーバーで強制できる | 新しい RPC・権限・テストが要り、規模が大きい。RLS の更新ポリシーを締める移行も要る | 段階 1 は実装済み（RPC `update_store_order_status` と防御トリガー `trg_orders_guard_update`。アプリは RPC に切り替え済み）。段階 2 は実装済み（マイグレーション `20261102140000_revoke_update_on_orders_stage2.sql`）。本番に適用済み。適用の前提は 6 を参照。 |
 | C. 一覧のボタンで、そのまま状態を進める（詳細画面を作らない） | 実装が最小 | 商品の内容を見ないまま、通知・受取済を押せる。依頼（詳細画面が必要）に合わない | 不採用 |
 | D. 列挙値の名前を `ready` などへ変える | 名前と意味が揃う | Push の条件・SQL・既存データへの影響が大きい | 不採用（表示名で解決する） |
 
@@ -175,7 +175,7 @@ sequenceDiagram
 - 段階 1 の戻し方: 新しいマイグレーションで `DROP TRIGGER` / `DROP FUNCTION` を行う。
 - 旧アプリ（配布済み）は、REST の UPDATE（`pending → preparing`、`preparing → provided`）のまま動き続ける。
 
-**段階 2（実装済み。本番は未適用）:**
+**段階 2（適用済み）:**
 
 - マイグレーション: `supabase_schema/supabase/migrations/20261102140000_revoke_update_on_orders_stage2.sql`。
 - 内容:
@@ -241,8 +241,8 @@ sequenceDiagram
     - `anon`・`authenticated` に、`orders` の TRUNCATE・TRIGGER・REFERENCES の権限が付いている（`20250315231121_create_orders_table.sql` で GRANT 済み）。PostgREST は TRUNCATE を出せないので、Data API 経由では悪用できないが、外す（別の Issue。`20261102130000_lock_down_store_profiles_writes.sql` と同じ形）。
     - `orders` の DELETE の権限も、`anon`・`authenticated` に残っている。いまは DELETE のポリシーが無く、RLS で 0 行になる。将来 DELETE のポリシーを足すと、「DELETE して INSERT し直す」ことで、UPDATE の制限（不変の列・遷移）を迂回できる。権限を外すか、DELETE のポリシーを足さない（上の別の Issue で扱う）。
     - `orders` の INSERT のポリシー `insert_own_orders` の問題（`create_order_with_details` 経由に限定する）は、#1214 で扱う。
-    - #1214 の段階 A で対応した（実装済み・本番未適用）: `insert_own_orders` を DROP し、`orders` の INSERT の権限を外す。注文の作成は RPC `create_order_with_details` だけになる（マイグレーション `20261102150000_lock_down_orders_writes.sql`）。
-    - #1214 の段階 A で対応した（実装済み・本番未適用）: `orders` の TRUNCATE・TRIGGER・REFERENCES・DELETE の権限を外す。DELETE のポリシーは足していない。
+    - #1214 の段階 A で対応した（適用済み）: `insert_own_orders` を DROP し、`orders` の INSERT の権限を外す。注文の作成は RPC `create_order_with_details` だけになる（マイグレーション `20261102150000_lock_down_orders_writes.sql`）。
+    - #1214 の段階 A で対応した（適用済み）: `orders` の TRUNCATE・TRIGGER・REFERENCES・DELETE の権限を外す。DELETE のポリシーは足していない。
 - 2026-11-02（#1214 の段階 A の適用の注意）:
     - `db push` は、未適用のマイグレーションを、版の順に、まとめて全部適用する（1 本だけを選べない）。段階 A（`20261102150000`）の版は、段階 2（`20261102140000`、本番未適用）より新しいため、**段階 A を `db push` すると、段階 2 も一緒に適用される**。
     - 段階 2 は、全店舗の端末が RPC 経由の新アプリになってから適用するもの（旧アプリの REST の UPDATE が、適用後に `42501` で失敗する）。段階 A だけを先に適用する手段は無い。
@@ -256,7 +256,11 @@ sequenceDiagram
     - 適用順の注意: `db push` は未適用を版の順にまとめて適用する。この版（`20261103100000`）は、段階 A（`20261102150000`）より新しいので、段階 A のあとに適用される。段階 A だけ・段階 B だけを選べない点は、段階 A と同じ。
     - 旧アプリへの影響: 旧版が `クレジットカード` 以外の支払い方法や、税率・税額が合わない値を送っていると、適用後は `22023` で失敗する。適用の前に、アプリの現行版が送る値（`クレジットカード` 固定、税率は `usage` から決まる、税額は切り捨て）と一致することを確認する。
     - 既存の pgTAP `orders_write_lockdown.test.sql` が RPC に渡していた支払い方法 `test` は、`クレジットカード` に直した。
-- 2026-11-02（アプリ側の残り）: `OrderRepository.updateOrderStatus`（呼び出し元なし。REST の直接 UPDATE）は、段階 2 のあとは必ず失敗するデッドコードになる。削除は、別の機会に行う。
+- 2026-11-07（本番へ適用した）: `20261106100000` までのマイグレーションを、`db push` でまとめて適用した（段階 A・段階 2・段階 B と、#1248・#1249・#1251・#1256・#1262 の分）。
+    - 適用前の確認: `has_table_privilege('authenticated','public.orders','UPDATE')` が false だった（段階 2 の REVOKE が効いている）。頻度制限を回避できる前提は、満たされている。
+    - 適用後の確認: 10 点のカートで注文でき、11 点は拒否され、1 時間に 4 件目は拒否され、注文の行は残らなかった（想定どおり）。
+    - 上の 2026-11-02〜03 の記述にある「本番未適用」は、この適用より前の状態である。
+- 2026-11-02（アプリ側の残り）: `OrderRepository.updateOrderStatus`（呼び出し元なし。REST の直接 UPDATE）は、段階 2 のあとは必ず失敗するデッドコードになるため、削除した（[#1380](https://github.com/eno-conan/flutter-starbucks-clone/issues/1380)。#1239 の候補 6）。
 - 2026-11-03: 店舗側の注文一覧を、当日の注文だけにした。RPC `get_store_order_list` が、`created_at` が日本時間（`Asia/Tokyo`）の当日 0:00 以降の注文だけを返す（マイグレーション `20261103090000_store_order_list_today_only.sql`）。
     - 理由: 日をまたいで、未提供の注文がすべて一覧に残り、前日以前の注文が混ざるため。
     - 当日の決め方: 店舗ごとのタイムゾーン・営業時間は DB に無いため、既存の `get_store_wait_times` と同じく、日本時間に固定した。端末の時計・タイムゾーンには依存しない。

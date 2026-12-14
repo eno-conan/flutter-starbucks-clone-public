@@ -16,10 +16,7 @@ class ValidationSuccess extends OrderValidationResult {
 ///
 /// この状態では注文処理を中断し、ユーザーに閉店ダイアログを表示します。
 class StoreClosingSoon extends OrderValidationResult {
-  const StoreClosingSoon({
-    required this.closingTime,
-    required this.minutesUntilClosing,
-  });
+  const StoreClosingSoon({required this.closingTime, required this.minutesUntilClosing});
 
   /// 閉店時刻（"HH:mm"形式）
   final String closingTime;
@@ -33,11 +30,7 @@ class StoreClosingSoon extends OrderValidationResult {
 /// 店舗情報の取得失敗やネットワークエラーなど、
 /// 注文処理を続行できないエラーが発生した場合に使用します。
 class ValidationError extends OrderValidationResult {
-  const ValidationError({
-    required this.errorType,
-    required this.message,
-    this.exception,
-  });
+  const ValidationError({required this.errorType, required this.message, this.exception});
 
   /// エラー種別
   final ValidationErrorType errorType;

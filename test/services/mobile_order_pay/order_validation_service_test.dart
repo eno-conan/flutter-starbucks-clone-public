@@ -59,9 +59,7 @@ void main() {
 
       test('店舗情報が取得できない場合はValidationError(storeNotFound)を返すこと', () async {
         // Arrange
-        when(
-          () => storeRepository.getStoreClosingTime(storeNumber),
-        ).thenAnswer((_) async => null);
+        when(() => storeRepository.getStoreClosingTime(storeNumber)).thenAnswer((_) async => null);
 
         // Act
         final result = await service.validateStoreStatus(storeNumber);
@@ -85,6 +83,53 @@ void main() {
         // Assert
         expect(result, isA<ValidationError>());
         expect((result as ValidationError).errorType, ValidationErrorType.networkError);
+      });
+
+      test('閉店間近の場合は、閉店までの残り分数を返すこと', () async {
+        const closingTime = TimeOfDay(hour: 23, minute: 59);
+        when(
+          () => storeRepository.getStoreClosingTime(storeNumber),
+        ).thenAnswer((_) async => closingTime);
+        when(() => storeRepository.isWithin15MinutesBeforeClosing(closingTime)).thenReturn(true);
+
+        // 実行の前後の時刻から、残り分数の取りうる範囲を求める
+        int minutesLeft(DateTime now) => DateTime(
+          now.year,
+          now.month,
+          now.day,
+          23,
+          59,
+        ).difference(DateTime(now.year, now.month, now.day, now.hour, now.minute)).inMinutes;
+
+        final before = DateTime.now();
+        final result = await service.validateStoreStatus(storeNumber);
+        final after = DateTime.now();
+        if (before.day != after.day) {
+          markTestSkipped('実行中に日付をまたいだため、残り分数の範囲を作れない');
+          return;
+        }
+
+        expect(
+          (result as StoreClosingSoon).minutesUntilClosing,
+          inInclusiveRange(minutesLeft(after), minutesLeft(before)),
+        );
+      });
+
+      test('取得で起きた Exception は、そのまま結果に持たせること', () async {
+        final error = Exception('network error');
+        when(() => storeRepository.getStoreClosingTime(storeNumber)).thenThrow(error);
+
+        final result = await service.validateStoreStatus(storeNumber);
+
+        expect((result as ValidationError).exception, same(error));
+      });
+
+      test('Exception でない失敗は、内容を保った Exception にすること', () async {
+        when(() => storeRepository.getStoreClosingTime(storeNumber)).thenThrow(StateError('想定外'));
+
+        final result = await service.validateStoreStatus(storeNumber);
+
+        expect((result as ValidationError).exception.toString(), contains('想定外'));
       });
     });
   });

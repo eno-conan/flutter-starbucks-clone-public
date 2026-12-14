@@ -1,7 +1,16 @@
-import { createClient } from 'npm:@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
+
+import { decide, parseAuthMode, SECRET_HEADER, verifySecret } from './auth.ts'
 
 // Issue#544: アーカイブデータを Storage へエクスポートする Edge Function
 // 呼び出し元: pg_cron → trigger_export_archive_to_storage() → net.http_post()
+//
+// 認証（Issue#979）:
+//   verify_jwt = false のため、呼び出し元の検証はここで行う。
+//   trigger_export_archive_to_storage() が Vault の共有シークレットを `x-export-secret` で送り、
+//   この関数の EXPORT_ARCHIVE_SECRET と照合する（auth.ts）。
+//   EXPORT_ARCHIVE_AUTH_MODE が 'enforce' のときだけ、検証に通らないリクエストを拒否する。
+//   未設定または 'monitor' の間は、通したうえで結果をログに残す（月次のジョブを止めないため）。
 //
 // 処理概要:
 //   当日 archived_at のアーカイブレコードを各テーブルから取得し、
@@ -31,7 +40,34 @@ const supabase = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 )
 
-Deno.serve(async (_req) => {
+Deno.serve(async (req) => {
+  const mode = parseAuthMode(Deno.env.get('EXPORT_ARCHIVE_AUTH_MODE'))
+  const verdict = await verifySecret(
+    req.headers.get(SECRET_HEADER),
+    Deno.env.get('EXPORT_ARCHIVE_SECRET'),
+  )
+  const decision = decide({ mode, method: req.method, verdict })
+
+  // シークレットの値は残さない。monitor の間は、このログで正規の呼び出し（verdict=valid）を確認する
+  console.log(
+    JSON.stringify({
+      fn: 'exportArchiveToStorage',
+      event: 'auth_check',
+      mode,
+      verdict,
+      method: req.method,
+      allowed: decision.allow,
+      wouldReject: decision.wouldReject,
+    }),
+  )
+
+  if (!decision.allow) {
+    return new Response(JSON.stringify({ error: decision.error }), {
+      status: decision.status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+
   const today = new Date()
   const dateLabel = formatDateLabel(today)
 

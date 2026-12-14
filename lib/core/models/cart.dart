@@ -1,6 +1,6 @@
-// ignore_for_file: avoid_dynamic_calls
-
 import 'package:intl/intl.dart';
+
+import '../../constants/order_type.dart';
 
 class Cart {
   Cart({
@@ -80,26 +80,23 @@ class Cart {
   }
 
   // Helper関数：usageに基づいて税率を返す
+  //
+  // 以前は switch の case が 0 / 1 で、usage の実値（1: eat-in / 2: takeout /
+  // 3: drive through）とずれていた。返す税率は従来と同じ
+  // （店内飲食 10% / 持ち帰り・ドライブスルー 8%）のまま、
+  // 判定を OrderType に寄せて実値との対応を読めるようにする。
   double getTaxRate() {
-    switch (usage) {
-      case 0: // eat-in
-        return 0.08;
-      case 1: // takeout
-        return 0.10;
-      default:
-        return 0.08; // デフォルトはeat-in税率
-    }
+    return getTaxRateAsPercent() / 100.0;
   }
 
   // Helper関数：画面表示用の整数税率を返す（パーセント表示用）
   int getTaxRateAsPercent() {
-    switch (usage) {
-      case 0: // eat-in
-        return 8;
-      case 1: // takeout
-        return 10;
-      default:
-        return 8; // デフォルトはeat-in税率
+    switch (OrderTypeHelper.fromValue(usage ?? 0)) {
+      case OrderType.insideStore:
+        return 10; // 店内飲食は標準税率
+      case OrderType.toGo:
+      case OrderType.driveThru:
+        return 8; // 持ち帰りは軽減税率
     }
   }
 

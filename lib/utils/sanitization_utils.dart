@@ -8,13 +8,13 @@ class SanitizationUtils {
 
   /// HTMLエスケープを実行してXSS攻撃を防止
   ///
-  /// 以下の文字をエスケープします:
+  /// 以下の文字をエスケープします(dart:convertのHtmlEscapeによる変換):
   /// - < → &lt;
   /// - > → &gt;
   /// - & → &amp;
   /// - " → &quot;
-  /// - ' → &#x27;
-  /// - / → &#x2F;
+  /// - ' → &#39;
+  /// - / → &#47;
   static String escapeHtml(String input) {
     if (input.isEmpty) {
       return input;

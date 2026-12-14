@@ -5,18 +5,24 @@ import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../constants/supabase_tables.dart';
 import '../../core/services/logger_service.dart';
+import '../../data/repository/star_aggregations_repository.dart';
 import '../../shared/helpers/local_database.dart';
 
 /// 星集計データ用キャッシュサービスクラス
 class StarAggregationsCacheService {
-  StarAggregationsCacheService({this.cacheDuration = 3600000});
-  final supabase = Supabase.instance.client;
+  StarAggregationsCacheService(
+    this._supabase,
+    this._starAggregationsRepository, {
+    this.cacheDuration = 3600000,
+  });
+  final SupabaseClient _supabase;
+  final StarAggregationsRepository _starAggregationsRepository;
   final dbHelper = DatabaseHelper.instance;
 
   // キャッシュの有効期間（ミリ秒）
   final int cacheDuration; // デフォルト1時間
 
-  // 星集計データを取得（キャッシュがあればキャッシュから、なければSupabaseから）
+  // 星集計データを取得（キャッシュがあればキャッシュから、なければRepositoryから）
   Future<List<Map<String, dynamic>>> getStarAggregations() async {
     const tableName = Tables.starAggregations;
     const cacheKey = '${tableName}_ordered_data';
@@ -30,26 +36,18 @@ class StarAggregationsCacheService {
       return cachedData;
     }
 
-    // キャッシュがない場合はSupabaseから取得
-    List<Map<String, dynamic>> data;
+    // キャッシュがない場合はRepositoryから取得
     if (kDebugMode) {
       LoggerService.info('DBから星集計データ取得を実施');
     }
 
     // 現在のユーザーIDを取得
-    final userId = supabase.auth.currentUser?.id;
+    final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
       throw Exception('ユーザーが認証されていません');
     }
 
-    // star_aggregationsテーブルからデータを取得
-    final response = await supabase
-        .from(tableName)
-        .select('target_year_month, total_points, expiration_datetime')
-        .eq('user_id', userId)
-        .order('target_year_month', ascending: true);
-
-    data = response;
+    final data = await _starAggregationsRepository.getByUserId(userId);
 
     // 取得したデータをキャッシュに保存
     await _cacheData(cacheKey, data, tableName);
@@ -84,7 +82,7 @@ class StarAggregationsCacheService {
 
     // キャッシュが有効なら返す
     final dataString = cacheItem['data']! as String;
-    final List<dynamic> decodedData = json.decode(dataString);
+    final List<dynamic> decodedData = json.decode(dataString) as List<dynamic>;
     return decodedData.cast<Map<String, dynamic>>();
   }
 
@@ -135,20 +133,12 @@ class StarAggregationsCacheService {
       return cachedData;
     }
 
-    // キャッシュがない場合はSupabaseから取得
-    List<Map<String, dynamic>> data;
+    // キャッシュがない場合はRepositoryから取得
     if (kDebugMode) {
       LoggerService.info('DBから特定ユーザーの星集計データ取得を実施');
     }
 
-    // star_aggregationsテーブルからデータを取得
-    final response = await supabase
-        .from(Tables.starAggregations)
-        .select('target_year_month, total_points, expiration_datetime')
-        .eq('user_id', userId)
-        .order('target_year_month', ascending: true);
-
-    data = response;
+    final data = await _starAggregationsRepository.getByUserId(userId);
 
     // 取得したデータをキャッシュに保存
     await _cacheData(cacheKey, data, tableName);

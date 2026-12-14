@@ -1,9 +1,6 @@
-// ignore_for_file: avoid_dynamic_calls
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../constants/my_colors.dart';
 import '../../../../core/models/product.dart';
@@ -12,7 +9,8 @@ import '../../../../core/services/logger_service.dart';
 import '../../../../core/services/navigation_performance_mixin.dart';
 import '../../../../provider/mobile_order_selected_product_id_provider.dart';
 import '../../../../provider/responsive_dimensions_provider.dart';
-import '../../../../data/repository/product.dart';
+import '../../../../provider/service_providers.dart';
+import '../../../../services/mobile_order_pay/tab_order/product_catalog_service.dart';
 import '../../../../shared/widgets/headers/fixed_header.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../mobileorder_tab_container.dart';
@@ -97,25 +95,25 @@ class _TaxAttentionMessage extends StatelessWidget {
   }
 }
 
-class _Products extends StatefulWidget {
+class _Products extends ConsumerStatefulWidget {
   const _Products({super.key});
 
   @override
-  State<_Products> createState() => _ProductsState();
+  ConsumerState<_Products> createState() => _ProductsState();
 }
 
-class _ProductsState extends State<_Products> {
+class _ProductsState extends ConsumerState<_Products> {
   Map<String, List<Product>> _groupedProducts = {};
   List<String> _categories = [];
   String? _selectedCategory; // nullの場合は全カテゴリ表示
   bool _isLoading = true;
   bool _isError = false;
-  late final ProductRepository _productRepository;
+  late final ProductCatalogService _productCatalog;
 
   @override
   void initState() {
     super.initState();
-    _productRepository = ProductRepository(Supabase.instance.client);
+    _productCatalog = ref.read(productCatalogServiceProvider);
     _loadData();
   }
 
@@ -127,40 +125,13 @@ class _ProductsState extends State<_Products> {
         _isError = false;
       });
 
-      // 🔥 新しいパフォーマンス計測サービスを使用 - Repository経由でデータ取得
-      await DataLoadingPerformanceHelper.measureDataLoadWithErrorHandling(
-        'products_data_load',
-        () async {
-          final groupedProducts = await _productRepository.getProductsByCategory();
-          
-          _groupedProducts = groupedProducts;
-          _categories = _groupedProducts.keys.toList();
-          _isLoading = false;
-
-          if (mounted) {
-            setState(() {});
-          }
-
-          // 全商品のリストを返す
-          final allProducts = groupedProducts.values.expand((products) => products).toList();
-          return allProducts;
-        },
-        (error, stackTrace) {
-          debugPrint('Error loading products: $error');
-          _isLoading = false;
-          _isError = true;
-          if (mounted) {
-            setState(() {});
-          }
-          return <Product>[];
-        },
-        cacheInfo: const CacheInfo(usedCache: false, cacheType: 'repository'),
-        dataInfo: const DataInfo(
-          itemCount: 0, // 実際の数は計測時に更新される
-          dataType: 'products',
-          source: 'repository',
-        ),
-      );
+      final groupedProducts = await _productCatalog.getProductsByCategory();
+      _groupedProducts = groupedProducts;
+      _categories = groupedProducts.keys.toList();
+      _isLoading = false;
+      if (mounted) {
+        setState(() {});
+      }
     } catch (e) {
       LoggerService.info('Unexpected error in _loadData: $e');
       _isLoading = false;
@@ -213,8 +184,9 @@ class _ProductsState extends State<_Products> {
                     });
                     await Future<void>.delayed(const Duration(milliseconds: 400));
                     _filterByCategory(null);
-                    // ignore: use_build_context_synchronously
-                    Navigator.pop(context);
+                    if (context.mounted) {
+                      Navigator.pop(context);
+                    }
                   },
                   splashColor: Colors.grey.withOpacity(0.1),
                   highlightColor: Colors.grey.withOpacity(0.1),
@@ -243,8 +215,9 @@ class _ProductsState extends State<_Products> {
                           });
                           await Future<void>.delayed(const Duration(milliseconds: 400));
                           _filterByCategory(category);
-                          // ignore: use_build_context_synchronously
-                          Navigator.pop(context);
+                          if (context.mounted) {
+                            Navigator.pop(context);
+                          }
                         },
                         splashColor: Colors.grey.withOpacity(0.1),
                         highlightColor: Colors.grey.withOpacity(0.1),
@@ -328,6 +301,11 @@ class _ProductsState extends State<_Products> {
   }
 }
 
+const double _gridCrossAxisSpacing = 10;
+const double _itemHorizontalPadding = 3;
+const double _nameFontSize = 14;
+const double _priceFontSize = 12;
+
 /// 商品グリッドを表示するWidget
 /// SliverGridを使用してLazy Loadingを実現
 class _ProductGrid extends ConsumerWidget {
@@ -344,21 +322,52 @@ class _ProductGrid extends ConsumerWidget {
     // SliverGridを使用してLazy Loadingを実現
     // 画面外のアイテムは構築されず、
     // 画面付近(cacheExtent: デフォルト250px)のアイテムのみが構築される
-    return SliverGrid(
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        childAspectRatio: 0.75,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 25,
-      ),
-      delegate: SliverChildBuilderDelegate((context, index) {
-        return ProductGridItem(
-          product: products[index],
-          imageSizeFactor: imageSizeFactor,
-          heightBetweenImageName: heightBetweenImageName,
+    //
+    // セルの高さは、画像・商品名・価格の高さの合計にする。縦横比で固定すると、
+    // 文字を大きくした端末で商品名・価格がはみ出す
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final itemWidth = (constraints.crossAxisExtent - _gridCrossAxisSpacing * 2) / 3;
+        final imageSide = (itemWidth - _itemHorizontalPadding * 2) * imageSizeFactor;
+        final itemHeight =
+            imageSide +
+            heightBetweenImageName +
+            _lineHeight(context, _nameFontSize) +
+            _lineHeight(context, _priceFontSize);
+
+        return SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            mainAxisExtent: itemHeight.ceilToDouble(),
+            crossAxisSpacing: _gridCrossAxisSpacing,
+            mainAxisSpacing: 25,
+          ),
+          delegate: SliverChildBuilderDelegate((context, index) {
+            return ProductGridItem(
+              product: products[index],
+              imageSizeFactor: imageSizeFactor,
+              heightBetweenImageName: heightBetweenImageName,
+            );
+          }, childCount: products.length),
         );
-      }, childCount: products.length),
+      },
     );
+  }
+
+  /// 文字サイズの設定を反映した、1 行の高さ（商品名・価格の `MyCustomText` と同じフォント）。
+  static double _lineHeight(BuildContext context, double fontSize) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: 'あ',
+        style: TextStyle(fontFamily: 'NotoSansJP', fontSize: fontSize, letterSpacing: -1.0),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final height = painter.height;
+    painter.dispose();
+    return height;
   }
 }
 
@@ -411,7 +420,7 @@ class _ProductGridItemState extends State<ProductGridItem> with NavigationPerfor
             splashColor: Colors.grey.withOpacity(0.3),
             customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
+              padding: const EdgeInsets.symmetric(horizontal: _itemHorizontalPadding),
               child: Column(
                 key: ValueKey('products_product_${widget.product.name}'),
                 crossAxisAlignment: .start,
@@ -434,14 +443,14 @@ class _ProductGridItemState extends State<ProductGridItem> with NavigationPerfor
                   // 商品名
                   MyCustomText(
                     text: widget.product.name,
-                    fontSize: 14,
+                    fontSize: _nameFontSize,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   // 価格
                   MyCustomText(
                     text: widget.product.formattedPrice,
-                    fontSize: 12,
+                    fontSize: _priceFontSize,
                     textColor: Colors.grey,
                   ),
                 ],

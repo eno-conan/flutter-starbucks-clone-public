@@ -2,13 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../../constants/my_colors.dart';
 import '../../../../../core/models/store_mobile_order.dart';
-import '../../../../../data/repository/store.dart';
 import '../../../../../provider/location_state_provider.dart';
-import '../../../../../services/mobile_order_pay/store/update_cart_service.dart';
+import '../../../../../provider/service_providers.dart';
+import '../../../../../services/mobile_order_pay/store/store_service.dart';
 import '../../../../../shared/widgets/buttons/store_select_button.dart';
 import '../../../../../shared/widgets/texts/my_custom_text.dart';
 import '../../mobileorder_tab_container.dart';
@@ -26,7 +25,7 @@ class StoreSelectTabCloseDistanceStore extends ConsumerStatefulWidget {
 
 class _StoreSelectTabCloseDistanceStoreState extends ConsumerState<StoreSelectTabCloseDistanceStore>
     with AutomaticKeepAliveClientMixin {
-  late final StoreRepository _storeRepository;
+  late final StoreService _storeService;
   List<StoreMobileOrder> _stores = [];
   Map<String, bool> _favoriteStores = {};
   bool _isLoading = true;
@@ -38,7 +37,7 @@ class _StoreSelectTabCloseDistanceStoreState extends ConsumerState<StoreSelectTa
   @override
   void initState() {
     super.initState();
-    _storeRepository = StoreRepository(Supabase.instance.client);
+    _storeService = ref.read(storeServiceProvider);
     _loadStores();
   }
 
@@ -49,7 +48,7 @@ class _StoreSelectTabCloseDistanceStoreState extends ConsumerState<StoreSelectTa
 
     try {
       // Get favorite store numbers first
-      final favoriteStoreNumbers = await _storeRepository.getFavoriteStoreNumbers();
+      final favoriteStoreNumbers = await _storeService.getFavoriteStoreNumbers();
 
       // Create a map for quick lookups
       final Map<String, bool> favoriteMap = {};
@@ -60,7 +59,7 @@ class _StoreSelectTabCloseDistanceStoreState extends ConsumerState<StoreSelectTa
       // Supabaseから店舗情報を取得
       final locationState = ref.read(locationProvider);
       if (locationState.position != null) {
-        final stores = await _storeRepository.getNearbyStores(
+        final stores = await _storeService.getNearbyStores(
           locationState.position!.latitude,
           locationState.position!.longitude,
         );
@@ -94,9 +93,9 @@ class _StoreSelectTabCloseDistanceStoreState extends ConsumerState<StoreSelectTa
 
     try {
       if (isFavorite) {
-        await _storeRepository.removeFavoriteStore(storeNumber);
+        await _storeService.removeFavoriteStore(storeNumber);
       } else {
-        await _storeRepository.addFavoriteStore(storeNumber);
+        await _storeService.addFavoriteStore(storeNumber);
       }
 
       // Update state
@@ -118,8 +117,23 @@ class _StoreSelectTabCloseDistanceStoreState extends ConsumerState<StoreSelectTa
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    // 現在地は後から取れることがある（許可ダイアログの操作中など）。取れたら店舗を取得し直す
+    ref.listen<LocationState>(locationProvider, (previous, next) {
+      if (previous?.position == null && next.position != null) {
+        _loadStores();
+      }
+    });
+    final locationState = ref.watch(locationProvider);
+    final locationError = locationState.position == null ? locationState.error : null;
     return Scaffold(
-      body: _isLoading
+      body: locationError != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: MyCustomText(text: locationError, fontSize: 14, textColor: Colors.black54),
+              ),
+            )
+          : _isLoading
           ? const Center(child: CircularProgressIndicator(color: MyColors.greenButton))
           : CustomScrollView(
               slivers: [
@@ -162,7 +176,9 @@ class _StoreSelectTabCloseDistanceStoreState extends ConsumerState<StoreSelectTa
                                   onPressed: () async {
                                     // カートテーブルデータを追加/挿入
                                     try {
-                                      await CartService.addToCartAndNavigate(store: store);
+                                      await ref
+                                          .read(cartServiceProvider)
+                                          .addToCartAndNavigate(store: store);
                                       if (context.mounted) {
                                         context.go(
                                           '${MobileOrderTabContainer.routeName}${MobileOrderPickupMethod.routeName}',

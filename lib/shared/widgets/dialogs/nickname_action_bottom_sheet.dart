@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../constants/my_colors.dart';
-import '../../../constants/supabase_tables.dart';
+import '../../../data/repository/nickname_repository.dart';
 import '../texts/my_custom_text.dart';
 import 'nickname_dialog.dart';
 
 /// ニックネーム操作選択BottomSheetを表示
-void showNicknameActionSheet(BuildContext context, {VoidCallback? onNicknameUpdated}) {
+void showNicknameActionSheet(
+  BuildContext context, {
+  VoidCallback? onNicknameUpdated,
+  required NicknameRepository nicknameRepository,
+  required SupabaseClient supabaseClient,
+}) {
   showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.white,
@@ -15,22 +20,31 @@ void showNicknameActionSheet(BuildContext context, {VoidCallback? onNicknameUpda
       borderRadius: BorderRadius.only(topLeft: Radius.circular(20), topRight: Radius.circular(20)),
     ),
     builder: (BuildContext context) {
-      return _NicknameActionSheet(onNicknameUpdated: onNicknameUpdated);
+      return _NicknameActionSheet(
+        onNicknameUpdated: onNicknameUpdated,
+        nicknameRepository: nicknameRepository,
+        supabaseClient: supabaseClient,
+      );
     },
   );
 }
 
 class _NicknameActionSheet extends StatefulWidget {
-  const _NicknameActionSheet({this.onNicknameUpdated});
+  const _NicknameActionSheet({
+    this.onNicknameUpdated,
+    required this.nicknameRepository,
+    required this.supabaseClient,
+  });
 
   final VoidCallback? onNicknameUpdated;
+  final NicknameRepository nicknameRepository;
+  final SupabaseClient supabaseClient;
 
   @override
   State<_NicknameActionSheet> createState() => _NicknameActionSheetState();
 }
 
 class _NicknameActionSheetState extends State<_NicknameActionSheet> {
-  final SupabaseClient _supabase = Supabase.instance.client;
   bool _isLoading = false;
 
   // ニックネームを削除
@@ -40,13 +54,13 @@ class _NicknameActionSheetState extends State<_NicknameActionSheet> {
     });
 
     try {
-      final userId = _supabase.auth.currentUser?.id;
+      final userId = widget.supabaseClient.auth.currentUser?.id;
       if (userId == null) {
         throw Exception('ユーザーが認証されていません');
       }
 
       // user_nicknameテーブルから該当ユーザーのニックネームを削除
-      await _supabase.from(Tables.userNickname).delete().eq('user_id', userId);
+      await widget.nicknameRepository.deleteNickname(userId);
 
       if (mounted) {
         Navigator.of(context).pop(); // BottomSheetを閉じる
@@ -101,7 +115,12 @@ class _NicknameActionSheetState extends State<_NicknameActionSheet> {
                   ? null
                   : () {
                       Navigator.of(context).pop(); // BottomSheetを閉じる
-                      showNickNameModal(context, onNicknameUpdated: widget.onNicknameUpdated);
+                      showNickNameModal(
+                        context,
+                        onNicknameUpdated: widget.onNicknameUpdated,
+                        nicknameRepository: widget.nicknameRepository,
+                        supabaseClient: widget.supabaseClient,
+                      );
                     },
               style: ElevatedButton.styleFrom(
                 backgroundColor: MyColors.greenButton,

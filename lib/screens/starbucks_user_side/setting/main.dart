@@ -1,22 +1,17 @@
-// ignore_for_file: use_build_context_synchronously
-
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/menu.dart';
+import '../../../app/launcher.dart';
 import '../../../constants/my_colors.dart';
 import '../../../core/services/logger_service.dart';
 import '../../../provider/auth_state_provider.dart';
-import '../../../services/auth_service.dart';
-import '../../../shared/widgets/error_screen.dart';
+import '../../../provider/service_providers.dart';
 import '../../../shared/widgets/indicators/circular_progress_indicator.dart';
-import '../../../shared/widgets/splash_screen.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
+import '../../../shared/widgets/under_development_screen.dart';
+import 'passkey_setting/main.dart';
 import 'switch_notify_setting/main.dart';
 
 /// 設定画面
@@ -72,8 +67,19 @@ class _Contents extends ConsumerWidget {
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       sliver: authAsync.when(
-        loading: () => const SliverToBoxAdapter(child: SplashScreen()),
-        error: (error, _) => SliverToBoxAdapter(child: ErrorScreen(error: error.toString())),
+        // loading/errorはCustomScrollView内のSliverであり、SplashScreen/ErrorScreenのような
+        // 全画面Scaffoldを持つWidgetを埋め込むと縦方向が無限制約になりレイアウトエラーになるため、
+        // SliverFillRemainingでスクロール領域いっぱいに収まる軽量な表示に留める。
+        loading: () => const SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: CircularProgressIndicator(color: MyColors.circularProgressIndicatorColor),
+          ),
+        ),
+        error: (error, _) => SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: MyCustomText(text: 'Error: $error')),
+        ),
         data: (user) {
           final userEmail = user?.email;
           return userEmail != null
@@ -81,6 +87,13 @@ class _Contents extends ConsumerWidget {
                   delegate: SliverChildListDelegate([
                     const _SectionTile(sectionLabel: 'ログインアカウント'),
                     _MailAddressTile(text: userEmail),
+                    _BuildEachListTile(
+                      text: 'パスキー',
+                      onTap: () {
+                        // パスキー設定画面へ
+                        context.push('${Setting.routeName}/${PasskeySetting.routeName}');
+                      },
+                    ),
                     const _SectionTile(sectionLabel: '会員情報について'),
                     const _BuildEachListTile(text: '会員情報変更'),
                     const _BuildEachListTile(text: '支払い方法'),
@@ -92,7 +105,7 @@ class _Contents extends ConsumerWidget {
                       text: '通知設定',
                       onTap: () {
                         // 通知設定切り替え画面へ
-                        context.push('/home/a/${SwitchNotifySetting.routeName}');
+                        context.push('${Setting.routeName}/${SwitchNotifySetting.routeName}');
                       },
                     ),
                     const _BuildEachListTile(text: 'ヘルプ'),
@@ -119,23 +132,11 @@ class _Contents extends ConsumerWidget {
   }
 }
 
-// ログアウト処理
-Future<void> _logOut(BuildContext context) async {
-  final authService = GetIt.instance<AuthService>();
-  final user = await authService.retrieveLoginUser();
-  if (user != '') {
-    if (kDebugMode) {
-      LoggerService.info('ログアウト処理開始');
-    }
-    await authService.signOutWithGoogle();
-  }
-}
-
-class _ButtonLogOut extends StatelessWidget {
+class _ButtonLogOut extends ConsumerWidget {
   const _ButtonLogOut();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Column(
       crossAxisAlignment: .start,
       children: [
@@ -146,14 +147,34 @@ class _ButtonLogOut extends StatelessWidget {
             height: MediaQuery.sizeOf(context).height * 0.05,
             child: OutlinedButton(
               onPressed: () async {
+                // 非同期処理前にキャプチャ（context が有効な間に取得）
+                final navigator = Navigator.of(context);
+                final router = GoRouter.of(context);
+                // サインアウトすると signedOut の発火でこの画面が unmount されるため、
+                // await をまたぐ invalidate は ref ではなくコンテナ経由で行う。
+                // ref のまま触ると「ログアウトは成功しているのに失敗と表示される」状態になる。
+                final container = ProviderScope.containerOf(context, listen: false);
+
                 try {
                   showCircularProgressIndicator(context);
-                  _logOut(context);
-                  context.go(MenuPage.routeName);
-                  _showSnackBar(context, 'サインアウトしました。');
+                  final authService = ref.read(authServiceProvider);
+                  final user = await authService.retrieveLoginUser();
+                  if (user != '') {
+                    if (kDebugMode) {
+                      LoggerService.info('ログアウト処理開始');
+                    }
+                    await authService.signOutWithEmailAndPassword();
+                  }
+                  container.invalidate(initialAuthStateProvider);
+
+                  navigator.pop(); // ダイアログを閉じる
+                  router.go(LauncherPage.routeName); // LauncherPage へ遷移
                 } catch (e) {
-                  context.pop();
-                  _showSnackBar(context, 'サインアウトに失敗しました。');
+                  LoggerService.warn('サインアウトに失敗しました', e);
+                  navigator.pop();
+                  if (context.mounted) {
+                    _showSnackBar(context, 'サインアウトに失敗しました。');
+                  }
                 }
               },
               style: OutlinedButton.styleFrom(
@@ -221,7 +242,8 @@ class _MailAddressTileState extends State<_MailAddressTile> {
       children: [
         Container(
           alignment: Alignment.center,
-          height: MediaQuery.sizeOf(context).height * 0.12,
+          // 長いメールアドレスは折り返すので、高さは下限だけを決める
+          constraints: BoxConstraints(minHeight: MediaQuery.sizeOf(context).height * 0.12),
           padding: EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             border: Border.symmetric(
@@ -235,11 +257,14 @@ class _MailAddressTileState extends State<_MailAddressTile> {
             padding: const EdgeInsets.symmetric(horizontal: 15),
             child: Row(
               children: [
-                MyCustomText(
-                  text: isVisible ? widget.text : maskingEmail(widget.text),
-                  fontSize: isVisible ? 16 : 14,
+                Expanded(
+                  child: MyCustomText(
+                    text: isVisible ? widget.text : maskingEmail(widget.text),
+                    fontSize: isVisible ? 16 : 14,
+                    softwrap: true,
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 GestureDetector(
                   onTap: () {
                     setState(() {
@@ -269,6 +294,11 @@ class _BuildEachListTile extends StatelessWidget {
   const _BuildEachListTile({required this.text, this.onTap});
 
   final String text;
+
+  /// タップ時の動作
+  ///
+  /// 未指定の場合は開発中の案内画面へ遷移する。
+  /// 何も起きないと不具合と区別がつかないため、未実装であることを明示する。
   final VoidCallback? onTap;
 
   @override
@@ -277,7 +307,11 @@ class _BuildEachListTile extends StatelessWidget {
       mainAxisAlignment: .center,
       children: [
         InkWell(
-          onTap: onTap,
+          onTap:
+              onTap ??
+              () => context.push(
+                '${UnderDevelopment.routeName}?feature=${Uri.encodeQueryComponent(text)}',
+              ),
           child: Container(
             alignment: Alignment.center,
             height: MediaQuery.sizeOf(context).height * 0.08,

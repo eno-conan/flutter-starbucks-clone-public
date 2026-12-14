@@ -8,54 +8,55 @@ version: 1.0.5+2001
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
-  flutter: 3.47.0
+  flutter: 3.50.1
 
 dependencies:
   flutter:
     sdk: flutter
 
-  animated_bottom_navigation_bar: ^1.4.1
+  animated_bottom_navigation_bar: ^1.4.2
   app_links: ^7.2.1
-  cached_network_image: ^3.4.1
+  cached_network_image: ^4.1.1
   carousel_slider: ^5.1.2
   connectivity_plus: ^7.2.0
-  device_info_plus: ^13.2.0
+  device_info_plus: ^13.3.0
   custom_info_window: ^1.0.1
-  dio: ^5.11.0
+  dio: ^5.11.1
   envied: ^1.3.8
-  firebase_core: ^4.13.0
-  firebase_crashlytics: ^5.2.7
-  firebase_messaging: ^16.5.0
-  firebase_performance: ^0.11.3
-  flutter_hooks: ^0.21.3
+  firebase_core: ^5.2.0
+  firebase_crashlytics: ^6.1.0
+  firebase_messaging: ^17.1.0
+  firebase_performance: ^0.12.2
+  flutter_hooks: ^0.21.4
   flutter_launcher_icons: ^0.14.4
-  flutter_local_notifications: ^22.3.0
+  flutter_local_notifications: ^23.0.2
   flutter_localizations:
     sdk: flutter
   flutter_native_splash: ^2.4.7
-  flutter_riverpod: ^3.4.2
-  flutter_secure_storage: ^11.0.0
-  go_router: ^17.2.3
-  google_maps_flutter: ^2.17.0  
+  flutter_riverpod: ^3.5.0
+  flutter_secure_storage: ^11.1.1
+  go_router: ^18.1.4
+  google_maps_flutter: ^2.20.1  
   http: ^1.5.0
   intl: any
-  logger: ^2.7.0
+  logger: ^2.8.0
   no_screenshot: ^2.0.1
-  package_info_plus: ^10.2.0
-  passkeys: ^2.22.3
+  package_info_plus: ^10.2.2
+  passkeys: ^2.24.2
   phosphoricons_flutter: ^1.0.0
   qr_flutter: ^4.1.0
   riverpod_annotation: ^4.0.6
   screen_brightness: ^2.1.11
   shared_preferences: ^2.5.5
-  supabase_flutter: ^2.17.1
-  url_launcher: ^6.3.1
-  vector_graphics: ^1.2.2
-  vector_graphics_compiler: ^1.3.0
-  geolocator: ^14.0.3
-  sqflite: ^2.4.2
+  supabase_flutter: ^2.18.3
+  url_launcher: ^6.3.3
+  vector_graphics: ^1.3.2
+  vector_graphics_compiler: ^1.3.4
+  geolocator: ^14.1.2
+  sqflite: ^2.4.6
   path: ^1.9.1
-  cupertino_icons: ^1.0.9
+  cupertino_icons: ^2.0.0
+  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:
@@ -64,10 +65,17 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   integration_test:
     sdk: flutter
-  build_runner: ^2.15.1
+  build_runner: ^2.16.1
   envied_generator: ^1.3.8
   mockito: ^5.6.4
   mocktail: ^1.0.5
+  patrol: ^4.11.0
+
+# patrol_cli（`patrol test`）が読む設定。段階 0 の試作（Issue #1306）は Android のみ。
+patrol:
+  test_directory: patrol_test
+  android:
+    package_name: com.enoconan.testingappv2
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

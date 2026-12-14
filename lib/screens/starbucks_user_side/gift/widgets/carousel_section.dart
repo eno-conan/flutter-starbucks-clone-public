@@ -1,5 +1,6 @@
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
+import '../../../../constants/design_tokens.g.dart';
 
 class CarouselSection extends StatefulWidget {
   const CarouselSection({super.key});
@@ -77,7 +78,9 @@ class CarouselSectionState extends State<CarouselSection> {
               margin: EdgeInsets.symmetric(horizontal: 10.0),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: _currentIndex == index ? Color(0xFF047549) : Colors.grey,
+                color: _currentIndex == index
+                    ? DesignTokens.colorSemanticActionPrimary
+                    : Colors.grey,
               ),
             );
           }).toList(),

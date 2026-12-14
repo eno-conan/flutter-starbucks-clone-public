@@ -1,314 +1,165 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:vector_graphics/vector_graphics_compat.dart';
 
+import '../../../constants/design_tokens.g.dart';
+import '../../../constants/e_ticket_qr.dart';
 import '../../../constants/my_colors.dart';
-import '../../../constants/svg_png_path.dart';
+import '../../../core/models/user_ticket.dart';
+import '../../../provider/e_ticket_provider.dart';
 import '../../../shared/widgets/headers/fixed_header.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
-import '../../../shared/widgets/wrap_sliver_to_box_adapter.dart';
+import 'main.dart';
 
-///eチケット店内利用用表示画面
-class ETicketUseInStore extends StatelessWidget {
-  const ETicketUseInStore({super.key});
-  static String routeName = 'starbucks_eticket_available_use_in_store';
+/// e チケットの店内利用用の表示画面（チケット名・QR・注意事項）。
+///
+/// 設計書 0015。チケットは [ticketId]（`user_tickets.id`）で、利用可能なチケットの一覧から引く。
+/// 使用済み・期限切れ・見つからない・読み込み失敗のときは、QR を出さずに理由を表示する。
+class ETicketUseInStore extends ConsumerWidget {
+  const ETicketUseInStore({super.key, required this.ticketId});
+
+  /// 表示するチケットの `user_tickets.id`。クエリが無い・数字でないときは null
+  final int? ticketId;
+
+  static String routeName = '/starbucks_eticket_available_use_in_store';
+
+  /// チケット ID を渡すクエリのキー
+  static const String ticketIdQueryKey = 'ticketId';
+
+  /// [userTicketId] のチケットを表示する遷移先（クエリで渡す）
+  static String locationFor(int userTicketId) => '$routeName?$ticketIdQueryKey=$userTicketId';
+
+  /// 遷移先のクエリ文字列 [rawTicketId] から、チケット ID を取り出す。数字でなければ null
+  static int? parseTicketId(String? rawTicketId) => int.tryParse(rawTicketId ?? '');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ticketsAsync = ref.watch(availableTicketsProvider);
+    final AvailableTicket? ticket = ticketsAsync.whenOrNull(data: _findTicket);
+
     return FixedHeaderCommonComponent(
       isLeadingIcon: true,
-      icon: Icon(Icons.close),
-      //TODO:チケットに応じて動的にできるように、extra?の設定
-      headerText: 'Coffee More One 会員 | Tall',
+      icon: const Icon(Icons.close),
+      headerText: ticket?.ticketName ?? 'eチケット',
       isFab: false,
       onIconPressed: () {
-        // トップ画面へ戻る
-        context.pop(context);
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(ETicket.routeName);
+        }
       },
-      body: _ScrollContents(),
+      body: ticketsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator(color: MyColors.greenButton)),
+        error: (error, stack) => const _Message('チケットの読み込みに失敗しました。時間をおいて、もう一度お試しください。'),
+        data: (tickets) {
+          final found = _findTicket(tickets);
+          if (found == null) {
+            return const _Message('このチケットは利用できません。利用済みか、見つかりません。');
+          }
+          if (!found.expiredAt.isAfter(DateTime.now())) {
+            return const _Message('このチケットは、利用期限が切れています。');
+          }
+          return _TicketQr(ticket: found);
+        },
+      ),
     );
+  }
+
+  AvailableTicket? _findTicket(List<AvailableTicket> tickets) {
+    for (final ticket in tickets) {
+      if (ticket.userTicketId == ticketId) {
+        return ticket;
+      }
+    }
+    return null;
   }
 }
 
-class _ScrollContents extends StatelessWidget {
-  const _ScrollContents();
+/// QR を出せないときの理由
+class _Message extends StatelessWidget {
+  const _Message(this.message);
+
+  final String message;
 
   @override
   Widget build(BuildContext context) {
-    return CustomScrollView(
-      slivers: const <Widget>[
-        _OrderCardWithQr(),
-        WrapSliverToBoxAdapter(body: Divider(color: MyColors.horizontalDivider)),
-        _ExtensionTileTicketDescription(), //チケット内容
-        WrapSliverToBoxAdapter(body: Divider(color: MyColors.horizontalDivider)),
-        _ExtensionTileAvailCondtion(), //ご利用条件
-        WrapSliverToBoxAdapter(body: Divider(color: MyColors.horizontalDivider)),
-        TicketExtensionTile(), //ご利用方法（店舗）
-        WrapSliverToBoxAdapter(body: Divider(color: MyColors.horizontalDivider)),
-        TicketExtensionTile(), //ご利用の注意
-        WrapSliverToBoxAdapter(body: Divider(color: MyColors.horizontalDivider)),
-        WrapSliverToBoxAdapter(body: SizedBox(height: 30)),
-        WrapSliverToBoxAdapter(body: Divider(color: MyColors.horizontalDivider)),
-      ],
-    );
-  }
-}
-
-/// チケット内容
-class _ExtensionTileTicketDescription extends StatelessWidget {
-  const _ExtensionTileTicketDescription();
-
-  @override
-  Widget build(BuildContext context) {
-    return SliverToBoxAdapter(
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          title: const MyCustomText(text: 'チケット内容', fontSize: 16, fontWeight: FontWeight.bold),
-          textColor: Colors.black,
-          iconColor: Colors.black,
-          collapsedIconColor: Colors.black,
-          children: const [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 15),
-              child: Column(
-                crossAxisAlignment: .start,
-                spacing: 10,
-                children: [
-                  MyCustomText(
-                    text:
-                        '・トールサイズまでのご提供\n・モバイルオーダーまたは店頭でご利用可\n・モバイルオーダーでドリップコーヒーまたはカフェミストをご購入いただいた当日の営業時間終了まで有効',
-                    softwrap: true,
-                  ),
-                  MyCustomText(text: 'チケット名：One More Coffee 会員 | Tall', softwrap: true),
-                ],
-              ),
-            ),
-          ],
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: MyCustomText(
+          text: message,
+          fontSize: 14,
+          textColor: DesignTokens.colorSemanticTextSecondary,
+          softwrap: true,
         ),
       ),
     );
   }
 }
 
-/// ご利用条件
-class _ExtensionTileAvailCondtion extends StatelessWidget {
-  const _ExtensionTileAvailCondtion();
+/// 説明・QR・注意事項
+class _TicketQr extends StatelessWidget {
+  const _TicketQr({required this.ticket});
+
+  final AvailableTicket ticket;
 
   @override
   Widget build(BuildContext context) {
-    return SliverToBoxAdapter(
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          title: const MyCustomText(text: 'ご利用条件', fontSize: 16, fontWeight: FontWeight.bold),
-          textColor: Colors.black,
-          iconColor: Colors.black,
-          collapsedIconColor: Colors.black,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15),
-              child: Column(
-                spacing: 5,
-                children: [
-                  Row(
-                    crossAxisAlignment: .start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.sizeOf(context).width * 0.20,
-                        child: const MyCustomText(text: '対象商品', softwrap: true),
-                      ),
-                      SizedBox(
-                        width: MediaQuery.sizeOf(context).width * 0.60,
-                        child: const MyCustomText(
-                          text: 'Coffee More One(2杯目のコーヒー)またはカフェオレ\n※ホット/アイスは選択可能です',
-                          softwrap: true,
-                        ),
-                      ),
-                    ],
-                  ),
-                  _RowDividerAvailCondtionSection(), // 区切り線
-                  Row(
-                    crossAxisAlignment: .start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.sizeOf(context).width * 0.20,
-                        child: const MyCustomText(text: '対象商品', softwrap: true),
-                      ),
-                      const MyCustomText(
-                        text: 'yyyy年M月dd日(e)',
-                        fontWeight: FontWeight.bold,
-                        softwrap: true,
-                      ),
-                    ],
-                  ),
-
-                  _RowDividerAvailCondtionSection(), // 区切り線
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.sizeOf(context).width * 0.20,
-                        child: const MyCustomText(text: '対象店舗', softwrap: true),
-                      ),
-                      SizedBox(
-                        width: MediaQuery.sizeOf(context).width * 0.60,
-                        child: Column(
-                          crossAxisAlignment: .start,
-                          children: const [
-                            MyCustomText(text: '日本国内の店舗\n※一部対象外店舗あるよ～', softwrap: true),
-                            MyCustomText(text: '店舗検索へ', softwrap: true),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// チケット内容のアコーディオン
-class TicketExtensionTile extends StatelessWidget {
-  const TicketExtensionTile({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return SliverToBoxAdapter(
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          title: const MyCustomText(text: 'チケット内容', fontSize: 16, fontWeight: FontWeight.bold),
-          textColor: Colors.black,
-          iconColor: Colors.black,
-          collapsedIconColor: Colors.black,
-          children: const [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 15),
-              child: Column(
-                crossAxisAlignment: .start,
-                spacing: 10,
-                children: [
-                  MyCustomText(
-                    text:
-                        '・トールサイズまでのご提供\n・モバイルオーダーまたは店頭でご利用可\n・モバイルオーダーでドリップコーヒーまたはカフェミストをご購入いただいた当日の営業時間終了まで有効',
-                    softwrap: true,
-                  ),
-                  MyCustomText(text: 'チケット名：One More Coffee 会員 | Tall', softwrap: true),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-///QR表示
-class _OrderCardWithQr extends StatelessWidget {
-  const _OrderCardWithQr();
-
-  @override
-  Widget build(BuildContext context) {
-    return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-      sliver: SliverToBoxAdapter(
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 5, vertical: 10),
-          color: Color(0xFFE6E6E6),
-          child: Card(
-            elevation: 2,
-            color: Colors.white,
-            clipBehavior: Clip.antiAliasWithSaveLayer, //SVGをCardの淵に合わせる
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            child: Column(
-              children: [
-                VectorGraphic(
-                  fit: BoxFit.cover,
-                  width: MediaQuery.sizeOf(context).width,
-                  loader: const AssetBytesLoader(SvgPngPath.oneMoreCoffeeSvg),
-                ),
-                VectorGraphic(
-                  fit: BoxFit.cover,
-                  width: MediaQuery.sizeOf(context).width * 0.85,
-                  loader: const AssetBytesLoader(SvgPngPath.eTicketDotsSvg),
-                ),
-                Padding(
-                  padding: const .all(20),
-                  child: Column(
-                    crossAxisAlignment: .start,
-                    children: [
-                      Row(
-                        children: [
-                          SizedBox(
-                            width: MediaQuery.sizeOf(context).width * 0.4,
-                            child: const MyCustomText(
-                              text:
-                                  '2杯目のコーヒーを128円/130円(持ち帰り価格/店内価格)または、ミストを182円/185円(持ち帰り価格/店内価格)で楽しめます',
-                              softwrap: true,
-                            ),
-                          ),
-                          const Spacer(),
-                          // QR
-                          const _DisplayQr(),
-                        ],
-                      ),
-                      const MyCustomText(text: '詳細はこちら'),
-                      const SizedBox(height: 15),
-                      const Column(
-                        crossAxisAlignment: .start,
-                        children: [
-                          MyCustomText(text: '利用期間'),
-                          MyCustomText(text: '2025年2月11日(火)'),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+    final expiry = DateFormat('yyyy年M月d日').format(ticket.expiredAt);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 説明（全チケット共通の固定文言）
+          const MyCustomText(
+            text: 'スターリワードで交換した e チケットです。店頭で、この画面の QR コードをご提示ください。',
+            softwrap: true,
+          ),
+          const SizedBox(height: 20),
+          Center(
+            child: ETicketQrCode(
+              data: buildETicketQrData(userId: ticket.userId, userTicketId: ticket.userTicketId),
             ),
           ),
-        ),
+          // QR と注意事項のあいだの間
+          const SizedBox(height: 40),
+          const MyCustomText(text: 'ご利用の注意', fontSize: 16, fontWeight: FontWeight.bold),
+          const SizedBox(height: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              MyCustomText(text: '・利用期限: $expiry まで', softwrap: true),
+              const MyCustomText(text: '・ご利用は 1 回限りです。使用後は「利用済み」タブに移ります。', softwrap: true),
+              const MyCustomText(text: '・この画面の QR コードを、他の人に見せたり、画像で共有したりしないでください。', softwrap: true),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-class _RowDividerAvailCondtionSection extends StatelessWidget {
-  const _RowDividerAvailCondtionSection();
+/// e チケットの QR コード。
+///
+/// 大きさと余白は、設計書 0015 の決定（支払い用 QR の 7 割）。読み取りに白い背景が要るので、背景は白にする。
+class ETicketQrCode extends StatelessWidget {
+  const ETicketQrCode({super.key, required this.data});
+
+  /// QR に入れる値（`buildETicketQrData` の結果）
+  final String data;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: .start,
-      children: [
-        SizedBox(width: MediaQuery.sizeOf(context).width * 0.20),
-        SizedBox(
-          width: MediaQuery.sizeOf(context).width * 0.60,
-          child: Divider(color: MyColors.horizontalDivider),
-        ),
-      ],
-    );
-  }
-}
-
-class _DisplayQr extends StatelessWidget {
-  const _DisplayQr();
-
-  @override
-  Widget build(BuildContext context) {
-    final qrData = DateTime.now().toString();
-    return Column(
-      children: [
-        QrImageView(key: ValueKey('one_more_coffee_qr'), data: qrData, size: 125),
-        // MyCustomText(text: 'コード番号を表示', fontSize: 12, textColor: MyColors.greenText),
-      ],
+    return QrImageView(
+      data: data,
+      size: eTicketQrSize,
+      padding: eTicketQrPadding,
+      backgroundColor: Colors.white,
     );
   }
 }

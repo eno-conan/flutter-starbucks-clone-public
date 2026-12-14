@@ -113,7 +113,7 @@ dart format .
 
 | 項目 | 値 | 定義場所 |
 |---|---|---|
-| Flutter SDK | 3.47.8（FVM で固定） | `pubspec.yaml` の `environment.flutter` |
+| Flutter SDK | 3.50.1（FVM で固定） | `pubspec.yaml` の `environment.flutter` |
 | Dart SDK | `>=3.10.0 <4.0.0` | `pubspec.yaml` の `environment.sdk` |
 | lint | `flutter_lints` + 追加ルール | `analysis_options.yaml` |
 | 対応プラットフォーム | Android・iOS・Web・Windows・macOS・Linux | 各プラットフォームのディレクトリ |

@@ -1,9 +1,13 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../../constants/design_tokens.g.dart';
 import '../../../../../constants/order_type.dart';
 import '../../../../../core/models/cart.dart';
+import '../../../../../provider/connectivity_check_provider.dart';
+import '../../../../../shared/widgets/dialogs/offline_dialog.dart';
 import '../../../../../shared/widgets/texts/my_custom_text.dart';
 import '../../mobileorder_tab_container.dart';
 import '../../store/store_selection.dart';
@@ -16,6 +20,7 @@ class SelectedStoreSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final connectivity = ref.watch(connectivityCheckProvider);
     return SliverToBoxAdapter(
       child: Column(
         mainAxisAlignment: .center,
@@ -24,6 +29,17 @@ class SelectedStoreSection extends ConsumerWidget {
             color: Colors.white,
             child: InkWell(
               onTap: () {
+                final isOffline = connectivity.when(
+                  data: (results) =>
+                      results.isEmpty || results.every((r) => r == ConnectivityResult.none),
+                  loading: () => true,
+                  error: (_, _) => true,
+                );
+
+                if (isOffline) {
+                  showOfflineDialog(context);
+                  return;
+                }
                 context.go('${MobileOrderTabContainer.routeName}${StoreSelect.routeName}');
               },
               child: Container(
@@ -32,7 +48,10 @@ class SelectedStoreSection extends ConsumerWidget {
                 width: double.infinity,
                 decoration: BoxDecoration(
                   border: Border.symmetric(
-                    horizontal: BorderSide(color: Color(0xFFD8D8D8), width: 0.25),
+                    horizontal: BorderSide(
+                      color: DesignTokens.colorSemanticBorderDefault,
+                      width: 0.25,
+                    ),
                   ),
                 ),
                 child: Row(
@@ -52,7 +71,7 @@ class SelectedStoreSection extends ConsumerWidget {
                           : [
                               MyCustomText(
                                 text: cart?.storeName ?? '',
-                                textColor: Color(0xFF939191),
+                                textColor: DesignTokens.colorSemanticTextMuted,
                                 fontSize: 14,
                               ),
                               const MyCustomText(
@@ -62,7 +81,7 @@ class SelectedStoreSection extends ConsumerWidget {
                               ),
                               const MyCustomText(
                                 text: '※注文状況により変動します',
-                                textColor: Color(0xFF939191),
+                                textColor: DesignTokens.colorSemanticTextMuted,
                                 fontSize: 12,
                               ),
                             ],
@@ -90,6 +109,7 @@ class SelectedPickupMethodSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final connectivity = ref.watch(connectivityCheckProvider);
     return SliverToBoxAdapter(
       child: Column(
         mainAxisAlignment: .center,
@@ -99,6 +119,17 @@ class SelectedPickupMethodSection extends ConsumerWidget {
             child: InkWell(
               onTap: cart != null
                   ? () {
+                      final isOffline = connectivity.when(
+                        data: (results) =>
+                            results.isEmpty || results.every((r) => r == ConnectivityResult.none),
+                        loading: () => true,
+                        error: (_, _) => true,
+                      );
+
+                      if (isOffline) {
+                        showOfflineDialog(context);
+                        return;
+                      }
                       context.go(
                         '${MobileOrderTabContainer.routeName}${MobileOrderPickupMethod.routeName}',
                       );
@@ -110,20 +141,25 @@ class SelectedPickupMethodSection extends ConsumerWidget {
                 width: double.infinity,
                 decoration: BoxDecoration(
                   border: Border.symmetric(
-                    horizontal: BorderSide(color: Color(0xFFD8D8D8), width: 0.25),
+                    horizontal: BorderSide(
+                      color: DesignTokens.colorSemanticBorderDefault,
+                      width: 0.25,
+                    ),
                   ),
                 ),
                 child: Row(
                   mainAxisAlignment: .center,
                   children: [
-                    if (cart?.usage == OrderType.toGo.typeValue)
-                      MyCustomText(
-                        text: 'TO GO(お持ち帰り)',
-                        textColor: cart != null ? Colors.black : Colors.grey,
-                        fontSize: 16,
-                      )
-                    else
-                      const MyCustomText(text: '店内飲食', textColor: Colors.black, fontSize: 16),
+                    // usage の値（1: 店内 / 2: 持ち帰り / 3: ドライブスルー）をそのまま表示する。
+                    // 以前は持ち帰り以外をすべて「店内飲食」と表示しており、
+                    // ドライブスルー選択時も店内飲食に見えていた。
+                    MyCustomText(
+                      text: cart?.usage == null
+                          ? OrderType.insideStore.label
+                          : OrderTypeHelper.fromValue(cart!.usage!).label,
+                      textColor: Colors.black,
+                      fontSize: 16,
+                    ),
                     const Spacer(),
                     Column(
                       mainAxisAlignment: .center,

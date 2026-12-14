@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../constants/my_colors.dart';
 import '../../../../core/models/cart.dart';
@@ -9,10 +8,9 @@ import '../../../../core/models/cart_detail.dart';
 import '../../../../core/models/mobile_order_history.dart';
 import '../../../../core/models/store_mobile_order.dart';
 import '../../../../core/services/order_dialog_coordinator.dart';
-import '../../../../data/repository/cart.dart';
 import '../../../../provider/mobile_order_selected_store_provider.dart';
-import '../../../../services/auth_service.dart';
-import '../../../../services/mobile_order_pay/order_validation_service.dart';
+import '../../../../provider/service_providers.dart';
+import '../../../../services/mobile_order_pay/store/update_cart_service.dart';
 import '../mobileorder_tab_container.dart';
 import 'histories_detail.dart';
 import 'update_confirmation_dialogs.dart';
@@ -149,39 +147,48 @@ class _ReOrderButton extends ConsumerWidget {
     return FilledButton(
       onPressed: () async {
         try {
-          final supabase = Supabase.instance.client;
-          final authService = AuthService();
-          final cartRepository = CartRepository(supabase);
-          final validationService = OrderValidationService.getInstance();
+          final authService = ref.read(authServiceProvider);
+          final cartService = ref.read(cartServiceProvider);
+          final validationService = ref.read(orderValidationServiceProvider);
           final userId = authService.getUserId();
 
           // 注文時間外か判定する
           final validationResult = await validationService.validateStoreStatus(order.storeNumber);
-          if (context.mounted) {
-            final shouldContinue = OrderDialogCoordinator.showValidationResultDialog(
-              context,
-              validationResult,
-            );
+          if (!context.mounted) {
+            return;
+          }
 
-            if (!shouldContinue) {
-              // 検証失敗 - ダイアログは既に表示され、ユーザーが閉じる
-              // 処理を中断
-              return;
-            }
+          final shouldContinue = OrderDialogCoordinator.showValidationResultDialog(
+            context,
+            validationResult,
+          );
+
+          if (!shouldContinue) {
+            // 検証失敗 - ダイアログは既に表示され、ユーザーが閉じる
+            // 処理を中断
+            return;
           }
 
           // カート情報の存在確認
-          final hasExistingCart = await cartRepository.getUserCart(userId) != null;
-          final hasCartDetails = await cartRepository.hasCartDetails(userId);
+          final hasExistingCart = await cartService.getUserCart(userId) != null;
+          final hasCartDetails = await cartService.hasCartDetails(userId);
+
+          if (!context.mounted) {
+            return;
+          }
 
           if (hasExistingCart || hasCartDetails) {
             // 既存カート情報がある場合は確認ダイアログを表示
-            if (context.mounted) {
-              askUpdateCurrentStoreAndProductDialog(context, order);
-            }
+            askUpdateCurrentStoreAndProductDialog(
+              context,
+              order,
+              authService: authService,
+              cartService: cartService,
+              validationService: validationService,
+            );
           } else {
             // カート情報がない場合は直接設定
-            await _setupReorder(ref, cartRepository, userId, order);
+            await _setupReorder(ref, cartService, userId, order);
             if (context.mounted) {
               context.go(MobileOrderTabContainer.routeName);
             }
@@ -207,7 +214,7 @@ class _ReOrderButton extends ConsumerWidget {
   /// 再注文のセットアップ処理
   Future<void> _setupReorder(
     WidgetRef ref,
-    CartRepository cartRepository,
+    CartService cartService,
     String userId,
     MobileOrderHistory order,
   ) async {
@@ -221,7 +228,7 @@ class _ReOrderButton extends ConsumerWidget {
 
     // カート概要情報の設定
     final cart = Cart(userId: userId, storeNumber: order.storeNumber, usage: order.usage);
-    await cartRepository.upsertCart(cart);
+    await cartService.upsertCart(cart);
 
     // カート詳細情報の設定
     final cartDetails = order.items.asMap().entries.map((entry) {
@@ -238,6 +245,6 @@ class _ReOrderButton extends ConsumerWidget {
       );
     }).toList();
 
-    await cartRepository.insertCartDetails(cartDetails);
+    await cartService.insertCartDetails(cartDetails);
   }
 }

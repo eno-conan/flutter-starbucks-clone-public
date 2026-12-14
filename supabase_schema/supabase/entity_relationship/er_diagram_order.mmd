@@ -1,4 +1,16 @@
+---
+config:
+  layout: elk
+  look: classic
+  theme: base
+  themeVariables:
+    primaryColor: '#FFFFFF'
+    primaryBorderColor: '#8A9A94'
+    primaryTextColor: '#1E3932'
+    lineColor: '#8A9A94'
+---
 erDiagram
+    direction TB
     auth_users ||--o{ orders : "user_id"
     auth_users ||--o{ orders_detail : "user_id"
     auth_users ||--o| carts : "user_id"
@@ -24,6 +36,8 @@ erDiagram
         bpchar store_number FK "店舗番号"
         smallint usage "利用区分"
         smallint tax_rate "消費税率"
+        integer user_ticket_id "使用したeチケットID"
+        integer e_ticket_discount_amount "eチケット割引額"
     }
 
     orders_detail {
@@ -58,34 +72,9 @@ erDiagram
         integer subtotal_without_tax "税抜小計"
     }
 
-    orders_archive {
-        uuid id PK "ID"
-        text order_id UK "注文ID"
-        uuid user_id "ユーザーID"
-        bpchar store_number "店舗番号"
-        smallint usage "利用区分"
-        smallint order_type "注文タイプ"
-        text pickup_number "受取番号"
-        integer price_without_tax "税抜価格"
-        integer price_with_tax "税込価格"
-        text payment_method "支払方法"
-        provided_status_enum provided_status "提供ステータス"
-        timestamptz created_at "作成日時"
-        timestamptz updated_at "更新日時"
-        timestamptz archived_at "アーカイブ日時"
-        smallint tax_rate "消費税率"
-    }
+    orders_archive
 
-    orders_detail_archive {
-        uuid id PK "ID"
-        text order_id "注文ID"
-        uuid user_id "ユーザーID"
-        integer product_id "商品ID"
-        integer temperature_type_id "温度タイプID"
-        integer size_id "サイズID"
-        integer count "数量"
-        integer subtotal_without_tax "税抜小計"
-        timestamptz archived_at "アーカイブ日時"
-        text product_name "商品名"
-        integer unit_price_without_tax "税抜単価"
-    }
+    orders_detail_archive
+
+    classDef muted fill:#F2F0EB,stroke:#8A9A94,stroke-dasharray:4 4
+    class orders_archive,orders_detail_archive muted

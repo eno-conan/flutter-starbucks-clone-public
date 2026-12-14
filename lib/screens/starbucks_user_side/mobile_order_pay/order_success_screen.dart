@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/my_colors.dart';
 import '../../../core/models/mobile_order_completion.dart';
 import '../../../services/mobile_order_pay/store/tab_favorite_stores_service.dart';
@@ -62,7 +63,7 @@ class _BodyContent extends StatelessWidget {
             width: double.infinity,
             height: 10, // 高さ10
 
-            child: ColoredBox(color: Color(0xFFF4F4F4)),
+            child: ColoredBox(color: DesignTokens.colorSemanticBackgroundSubtle),
           ),
         ),
         // 店舗情報に関する表示
@@ -179,12 +180,16 @@ class _ColumnStoreInfomationState extends State<_ColumnStoreInfomation> {
           SizedBox(height: 5),
           Row(
             children: [
-              MyCustomText(
-                text: widget.selectedStore.storeName,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
+              // 店舗名が長いときは、右のアイコンに押されないよう折り返す
+              Expanded(
+                child: MyCustomText(
+                  text: widget.selectedStore.storeName,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  softwrap: true,
+                ),
               ),
-              Spacer(),
+              SizedBox(width: 8),
               GestureDetector(
                 onTap: () {
                   // お気に入りの追加・削除
@@ -202,10 +207,13 @@ class _ColumnStoreInfomationState extends State<_ColumnStoreInfomation> {
           SizedBox(height: 5),
           Row(
             children: [
-              MyCustomText(
-                text: widget.selectedStore.address,
-                fontSize: 14,
-                textColor: MyColors.greyText,
+              Expanded(
+                child: MyCustomText(
+                  text: widget.selectedStore.address,
+                  fontSize: 14,
+                  textColor: MyColors.greyText,
+                  softwrap: true,
+                ),
               ),
             ],
           ),
@@ -229,47 +237,61 @@ class _ColumnReceiveWay extends StatelessWidget {
       child: const SizedBox(
         width: double.infinity,
         child: ColoredBox(
-          color: Color(0xFFF4F4F4),
+          color: DesignTokens.colorSemanticBackgroundSubtle,
           child: Padding(
             padding: .all(15),
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                Row(
-                  spacing: 10,
-                  children: [
-                    Icon(Icons.store_rounded, color: Colors.grey, size: 30),
-                    MyCustomText(
-                      text: 'How to pick up',
-                      textColor: Colors.black54,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ],
-                ),
-                SizedBox(height: 10),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 15),
-                  child: Column(
-                    crossAxisAlignment: .start,
+            // 文字を大きくすると収まらないので、スクロールできるようにする
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  Row(
+                    spacing: 10,
                     children: [
-                      MyCustomText(text: '1.受取時間を目安に店舗へ', textColor: Colors.black54, fontSize: 16),
+                      Icon(Icons.store_rounded, color: Colors.grey, size: 30),
                       MyCustomText(
-                        text: '2.商品の受け取りカウンターへ',
+                        text: 'How to pick up',
                         textColor: Colors.black54,
                         fontSize: 16,
-                      ),
-                      MyCustomText(text: '3.商品ラベルの受取番号(ニックネーム)を確認し受取', textColor: Colors.black54),
-                      SizedBox(height: 10),
-                      MyCustomText(
-                        text: 'ドライブスルーでは受け取りできません。',
-                        textColor: Colors.black54,
-                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
                       ),
                     ],
                   ),
-                ),
-              ],
+                  SizedBox(height: 10),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 15),
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      children: [
+                        MyCustomText(
+                          text: '1.受取時間を目安に店舗へ',
+                          textColor: Colors.black54,
+                          fontSize: 16,
+                          softwrap: true,
+                        ),
+                        MyCustomText(
+                          text: '2.商品の受け取りカウンターへ',
+                          textColor: Colors.black54,
+                          fontSize: 16,
+                          softwrap: true,
+                        ),
+                        MyCustomText(
+                          text: '3.商品ラベルの受取番号(ニックネーム)を確認し受取',
+                          textColor: Colors.black54,
+                          softwrap: true,
+                        ),
+                        SizedBox(height: 10),
+                        MyCustomText(
+                          text: 'ドライブスルーでは受け取りできません。',
+                          textColor: Colors.black54,
+                          fontSize: 16,
+                          softwrap: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

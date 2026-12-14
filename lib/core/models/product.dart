@@ -17,8 +17,7 @@ class Product {
   factory Product.fromJson(Map<String, dynamic> json) {
     // 金額に関する調整
     final List<dynamic> priceData = json['price'] as List<dynamic>;
-    // ignore: avoid_dynamic_calls
-    final List<int> priceList = priceData.map((item) => (item as num).toInt()).toList();
+    final List<int> priceList = priceData.cast<num>().map((item) => item.toInt()).toList();
     return Product(
       id: json['product_id'] as int,
       name: json['product_name'] as String,
@@ -78,61 +77,3 @@ class Product {
         ')';
   }
 }
-
-// サンプル商品データ
-final List<Product> sampleProducts = [
-  Product(
-    id: 1,
-    name: 'アメリカーノ',
-    imagePath: 'products/product_1.png',
-    imageUrl: 'https://via.placeholder.com/200x200/4CAF50/FFFFFF?text=Coffee',
-    description: 'シンプルなブラックコーヒー',
-    category: 'コーヒー',
-    priceList: [300, 350, 400],
-  ),
-  Product(
-    id: 2,
-    name: 'エスプレッソ',
-    imagePath: 'products/product_2.png',
-    imageUrl: 'https://via.placeholder.com/200x200/4CAF50/FFFFFF?text=Coffee',
-    description: '濃厚なコーヒーショット',
-    category: 'コーヒー',
-    priceList: [250],
-  ),
-  Product(
-    id: 3,
-    name: '抹茶ラテ',
-    imagePath: 'products/product_3.png',
-    imageUrl: 'https://via.placeholder.com/200x200/8BC34A/FFFFFF?text=Latte',
-    description: '抹茶とミルクのラテ',
-    category: 'ラテ',
-    priceList: [400, 450, 500],
-  ),
-  Product(
-    id: 4,
-    name: 'カフェラテ',
-    imagePath: 'products/product_4.png',
-    imageUrl: 'https://via.placeholder.com/200x200/8BC34A/FFFFFF?text=Latte',
-    description: 'まろやかなミルクラテ',
-    category: 'ラテ',
-    priceList: [350, 400, 450],
-  ),
-  Product(
-    id: 5,
-    name: '緑茶',
-    imagePath: 'products/product_5.png',
-    imageUrl: 'https://via.placeholder.com/200x200/009688/FFFFFF?text=Tea',
-    description: '上質な緑茶',
-    category: 'ティー',
-    priceList: [280, 320],
-  ),
-  Product(
-    id: 6,
-    name: '紅茶',
-    imagePath: 'products/product_6.png',
-    imageUrl: 'https://via.placeholder.com/200x200/009688/FFFFFF?text=Tea',
-    description: '香り豊かな紅茶',
-    category: 'ティー',
-    priceList: [300, 350],
-  ),
-];

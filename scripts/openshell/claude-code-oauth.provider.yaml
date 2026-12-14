@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# サブスクリプション（Pro / Max）のトークン用。NVIDIA/OpenShell の providers/claude-code.yaml（55bf786）を元に、
+# claude-code.provider.yaml と同じ改変（binaries を実体のパスに、endpoints は api.anthropic.com だけ）をして、
+# 認証情報を `claude setup-token` のトークンに差し替えたもの。取り込みは sandbox.sh setup から行う。
+#
+# 使う前に知っておくこと（Issue #1043）:
+#   - claude setup-token と Claude Code 本体は、Claude Code の docs が想定する用途（CI・スクリプト向け）。
+#     一方、このプロファイルは自作で、OpenShell 側にサポートの保証はない（OpenShell の公式前提は API キー。
+#     docs/how-it-works/providers/overview.mdx に「ANTHROPIC_API_KEY は Console の API キーで、サブスクリプショントークンではない」とある）。
+#   - ゲートウェイがトークンを保管し、プロキシが代替値を実物に差し替える構成は、規約上グレー（Claude Code の
+#     Legal and compliance ページの "collect, store, or intermediate"）。違反があったときの影響は、このトークンだけでなく
+#     日常使いのアカウントに及びうる。個人利用に限り、共有せず、無人の長時間実行は避ける（Consumer Terms §3(7)）。
+#     規約や運用が変わったら API キー（claude-code.provider.yaml）へ切り替える。
+#   - 「Claude Code 本体にだけ渡す」は運用上の約束で、技術的には強制できない。サンドボックス内の claude.exe の子プロセス
+#     （Claude が Bash ツールで起動した curl など）も、同じトークンで api.anthropic.com に届く。
+#     外部由来のコードを動かしたサンドボックスを使ったら、トークンが漏れた前提で失効して発行し直す。
+#   - 実機で確認済み（Issue #1043）: サンドボックス内の CLAUDE_CODE_OAUTH_TOKEN は代替値（opensh…）で、
+#     claude -p が OK を返し、claude.exe → api.anthropic.com は ALLOWED（POST /v1/messages も通る）。
+#   - ANTHROPIC_API_KEY が設定されていると、claude -p ではそちらが優先される。このプロバイダと API キーのプロバイダを
+#     同じサンドボックスに付けない。
+#   - 発行と失効: OpenShell 専用に 1 つだけ発行する（約 1 年有効）。ゲートウェイからプロバイダを消してもトークンは
+#     有効なまま。claude.ai の Settings > Claude Code > 認可トークンで、スコープが user:inference だけの行を無効化する
+#     （Issue #1043 で失効を確認済み。一覧に作成時刻は出ないので、専用の 1 つにしておくと見分けやすい）。
+#
+# Client binaries:   claude（claude.exe）。
+# Credential scope:  CLAUDE_CODE_OAUTH_TOKEN を bearer（authorization ヘッダ）で、下の endpoints にだけ送る。
+# Endpoint access:   api.anthropic.com だけ（推論）。access: read-write でパスを絞っていない。
+
+id: claude-code-oauth
+display_name: Claude Code (subscription token)
+description: Claude Code CLI using a setup-token OAuth token
+category: agent
+inference_capable: true
+credentials:
+  - name: oauth_token
+    description: OAuth token from claude setup-token
+    env_vars: [CLAUDE_CODE_OAUTH_TOKEN]
+    required: true
+    auth_style: bearer
+    header_name: authorization
+discovery:
+  credentials: [oauth_token]
+endpoints:
+  - host: api.anthropic.com
+    port: 443
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries: [/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe]

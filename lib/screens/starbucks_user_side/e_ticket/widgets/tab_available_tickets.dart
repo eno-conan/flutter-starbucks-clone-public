@@ -7,9 +7,8 @@ import '../../../../constants/my_colors.dart';
 import '../../../../core/models/user_ticket.dart';
 import '../../../../provider/e_ticket_provider.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
-import '../../star_reward_exchange/main.dart';
 import '../e_ticket_available_tab_no_available_message.dart';
-import '../main.dart';
+import '../e_ticket_use_in_store.dart';
 import 'tab_available_tickets_msgarea_exchange_eticket.dart';
 
 /// 利用可能なeチケットタブ
@@ -25,9 +24,8 @@ class ETicketTabAvailableTickets extends ConsumerWidget {
         const ETicketTabAvailableTicketsMsgareaExchangeEticket(),
         // チケットリスト
         ticketsAsync.when(
-          loading: () => const SliverFillRemaining(
-            child: Center(child: CircularProgressIndicator()),
-          ),
+          loading: () =>
+              const SliverFillRemaining(child: Center(child: CircularProgressIndicator())),
           error: (error, stack) => const SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: 15),
             sliver: SliverToBoxAdapter(
@@ -53,16 +51,13 @@ class ETicketTabAvailableTickets extends ConsumerWidget {
             return SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 15),
               sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final ticket = tickets[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 20),
-                      child: AvailableTicketCard(ticket: ticket),
-                    );
-                  },
-                  childCount: tickets.length,
-                ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final ticket = tickets[index];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: AvailableTicketCard(ticket: ticket),
+                  );
+                }, childCount: tickets.length),
               ),
             );
           },
@@ -85,8 +80,9 @@ class AvailableTicketCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 画像URLの決定（nullの場合はデフォルト画像を使用）
-    final imageUrl =
-        (ticket.imageUrl != null && ticket.imageUrl!.isNotEmpty) ? ticket.imageUrl! : _defaultTicketImage;
+    final imageUrl = (ticket.imageUrl != null && ticket.imageUrl!.isNotEmpty)
+        ? ticket.imageUrl!
+        : _defaultTicketImage;
 
     // 有効期限のフォーマット（yy/MM/dd形式）
     final formattedExpiry = DateFormat('yy/MM/dd').format(ticket.expiredAt);
@@ -115,23 +111,15 @@ class AvailableTicketCard extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         // チケット名
-        MyCustomText(
-          text: ticket.ticketName,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-        ),
+        MyCustomText(text: ticket.ticketName, fontSize: 16, fontWeight: FontWeight.w600),
         const SizedBox(height: 5),
         // 有効期限
-        MyCustomText(
-          text: '利用期限 $formattedExpiry',
-          fontSize: 14,
-          textColor: Colors.grey[600],
-        ),
+        MyCustomText(text: '利用期限 $formattedExpiry', fontSize: 14, textColor: Colors.grey[600]),
         const SizedBox(height: 10),
         // 店舗で使うボタン
         InkWell(
           onTap: () {
-            context.go('/home/tab1/${ETicket.routeName}/${ExchangeStarReward.routeName}');
+            context.push(ETicketUseInStore.locationFor(ticket.userTicketId));
           },
           child: Container(
             alignment: Alignment.center,
@@ -142,10 +130,7 @@ class AvailableTicketCard extends StatelessWidget {
             ),
             height: 35,
             width: 100,
-            child: const MyCustomText(
-              text: '店舗で使う',
-              textColor: Colors.white,
-            ),
+            child: const MyCustomText(text: '店舗で使う', textColor: Colors.white),
           ),
         ),
         const SizedBox(height: 7.5),
@@ -164,10 +149,7 @@ class AvailableTicketCard extends StatelessWidget {
             ),
             height: 35,
             width: 175,
-            child: const MyCustomText(
-              text: 'モバイルオーダーで使う',
-              textColor: MyColors.greenButton,
-            ),
+            child: const MyCustomText(text: 'モバイルオーダーで使う', textColor: MyColors.greenButton),
           ),
         ),
       ],

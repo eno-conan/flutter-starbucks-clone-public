@@ -11,14 +11,15 @@ class GiftDigitalCardGiftSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
-      width: double.infinity,
-      height: 180,
-      child: DecoratedBox(
+    // 文字を大きくしてもはみ出さないよう、高さは固定せず最低値にする（#1397）
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 180),
+      child: const DecoratedBox(
         decoration: BoxDecoration(color: Colors.white),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 15, vertical: 10),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             spacing: 5,
             mainAxisAlignment: .center,
             children: [RowTitle(), RowDescriptionAndIllustration(), RowSendEgiftOutlinedButton()],
@@ -46,21 +47,19 @@ class RowDescriptionAndIllustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context).width;
     return Row(
       mainAxisAlignment: .spaceBetween,
-      children: [
-        SizedBox(
-          width: size * 0.625,
-          child: const MyCustomText(
-            text: 'メールやLINEなどのSNSNで贈れるデジタルカード。1,000円から3,000,000円wまでのお好きな金額を入力できます。',
+      children: const [
+        Expanded(
+          child: MyCustomText(
+            text: 'メールやLINEなどのSNSで贈れるデジタルカード。1,000円から3,000,000円までのお好きな金額を入力できます。',
             fontSize: 12,
             softwrap: true,
           ),
         ),
-        const SizedBox(width: 20),
-        const VectorGraphic(width: 70, loader: AssetBytesLoader(egiftForyouSvgPath)),
-        const SizedBox(width: 20),
+        SizedBox(width: 20),
+        VectorGraphic(width: 70, loader: AssetBytesLoader(egiftForyouSvgPath)),
+        SizedBox(width: 20),
       ],
     );
   }

@@ -1,10 +1,13 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../../constants/my_colors.dart';
 import '../../../../core/services/logger_service.dart';
-import '../../../../data/repository/user_fcm_tokens.dart';
+import '../../../../provider/service_providers.dart';
+import '../../../../provider/supabase_client_provider.dart';
+import '../../../../services/notification_setting_service.dart';
 import '../../../../shared/widgets/headers/fixed_header.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 
@@ -36,22 +39,35 @@ class SwitchNotifySetting extends StatelessWidget {
   }
 }
 
-class _Content extends StatefulWidget {
+class _Content extends ConsumerStatefulWidget {
   const _Content();
 
   @override
-  State<_Content> createState() => _ContentState();
+  ConsumerState<_Content> createState() => _ContentState();
 }
 
-class _ContentState extends State<_Content> {
+/// 通知設定は端末ごとに持つ。
+///
+/// 同じユーザーが複数の端末でログインしていても、この画面で変えるのは
+/// 「いま操作している端末」の設定だけ。他の端末の設定は変更しない。
+class _ContentState extends ConsumerState<_Content> {
   // 通知の状態を管理するための変数
   bool _isNotificationEnabled = false;
   // リポジトリのインスタンス
-  late final UserFcmTokenRepository _repository;
+  late final NotificationSettingService _repository;
   // ユーザーID（認証情報から取得する）
   late final String _userId;
+  // この端末のデバイスID（取得できるまでは null）
+  String? _deviceId;
   // データのロード状態
   bool _isLoading = true;
+  // この端末の通知設定を読み込めたか
+  //
+  // 読み込めていないときに保存すると、画面の初期値（オフ）で実際の設定を
+  // 上書きしてしまう。読み込めた場合だけ操作・保存を許可する。
+  bool _isLoaded = false;
+  // 利用者が実際にスイッチを操作したか（操作していなければ保存しない）
+  bool _hasChanged = false;
 
   @override
   void initState() {
@@ -61,27 +77,43 @@ class _ContentState extends State<_Content> {
 
   // データの初期化処理
   Future<void> _initializeData() async {
-    // Supabaseのインスタンスとユーザー情報の取得
-    final SupabaseClient supabase = Supabase.instance.client;
-    _repository = UserFcmTokenRepository(supabase);
-    _userId = supabase.auth.currentUser?.id ?? '';
+    // リポジトリとユーザー情報の取得
+    _repository = ref.read(notificationSettingServiceProvider);
+    _userId = ref.read(supabaseClientProvider).auth.currentUser?.id ?? '';
+    final deviceIdService = ref.read(deviceIdServiceProvider);
 
-    if (_userId.isNotEmpty) {
-      try {
-        // ユーザーの通知設定を取得
-        final userFcmToken = await _repository.getNotificationStatus(_userId);
-        setState(() {
-          // isNotifyが1ならtrue、それ以外ならfalse
-          _isNotificationEnabled = userFcmToken.isNotify == 1;
-          _isLoading = false;
-        });
-      } catch (e) {
-        LoggerService.warn('通知設定の取得に失敗しました: $e');
-        setState(() {
-          _isLoading = false;
-        });
+    if (_userId.isEmpty) {
+      setState(() {
+        _isLoading = false;
+      });
+      return;
+    }
+
+    try {
+      // この端末の通知設定を取得
+      final deviceId = await deviceIdService.getDeviceId();
+      final userFcmToken = await _repository.getNotificationStatus(
+        userId: _userId,
+        deviceId: deviceId,
+      );
+      if (!mounted) {
+        return;
       }
-    } else {
+      if (userFcmToken == null) {
+        // FCMトークンの登録前など。保存先の行が無いので操作させない
+        LoggerService.warn('この端末の通知設定が見つかりませんでした');
+      }
+      setState(() {
+        _deviceId = deviceId;
+        _isNotificationEnabled = userFcmToken?.isNotify ?? false;
+        _isLoaded = userFcmToken != null;
+        _isLoading = false;
+      });
+    } catch (e) {
+      LoggerService.warn('通知設定の取得に失敗しました: $e');
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _isLoading = false;
       });
@@ -92,6 +124,7 @@ class _ContentState extends State<_Content> {
   void _toggleNotification(bool value) {
     setState(() {
       _isNotificationEnabled = value;
+      _hasChanged = true;
     });
   }
 
@@ -102,16 +135,21 @@ class _ContentState extends State<_Content> {
     super.dispose();
   }
 
-  // データベースの通知設定を更新
+  // データベースの通知設定を更新（この端末の行だけ）
   Future<void> _updateNotificationSetting() async {
-    if (_userId.isNotEmpty) {
-      try {
-        // true -> 1, false -> 0に変換
-        final status = _isNotificationEnabled ? 1 : 0;
-        await _repository.updateNotificationStatus(_userId, status);
-      } catch (e) {
-        LoggerService.warn('通知設定の更新に失敗しました: $e');
-      }
+    final deviceId = _deviceId;
+    // 読み込めていない、または操作していないときは保存しない
+    if (_userId.isEmpty || deviceId == null || !_isLoaded || !_hasChanged) {
+      return;
+    }
+    try {
+      await _repository.updateNotificationStatus(
+        userId: _userId,
+        deviceId: deviceId,
+        status: _isNotificationEnabled,
+      );
+    } catch (e) {
+      LoggerService.warn('通知設定の更新に失敗しました: $e');
     }
   }
 
@@ -125,17 +163,7 @@ class _ContentState extends State<_Content> {
     return Column(
       crossAxisAlignment: .start,
       children: [
-        const SizedBox(height: 5),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 15),
-          child: MyCustomText(
-            text: '通知設定',
-            fontSize: 14,
-            textColor: MyColors.greyText,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const Divider(color: MyColors.horizontalDivider, height: 1),
+        const SizedBox(height: 15),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15),
           child: Row(
@@ -146,7 +174,7 @@ class _ContentState extends State<_Content> {
                 scale: 1.0,
                 child: CupertinoSwitch(
                   value: _isNotificationEnabled,
-                  onChanged: _toggleNotification,
+                  onChanged: _isLoaded ? _toggleNotification : null,
                   activeColor: MyColors.greenButton,
                 ),
               ),

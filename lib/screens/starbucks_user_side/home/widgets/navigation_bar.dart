@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../constants/my_colors.dart';
 import '../../../../provider/e_ticket_provider.dart';
 import '../../e_ticket/main.dart';
@@ -76,7 +77,10 @@ class IconTextGoETicketScreen extends ConsumerWidget {
                         ),
                         child: Text(
                           ticketCount.toString(),
-                          style: const TextStyle(color: Colors.black, fontSize: 16),
+                          style: const TextStyle(
+                            color: DesignTokens.colorSemanticActionOnPrimary,
+                            fontSize: 16,
+                          ),
                           textAlign: TextAlign.center,
                         ),
                       )
@@ -129,7 +133,7 @@ class IconTextGoInboxScreen extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           child: Row(
             children: [
-              Icon(Icons.mail, color: Colors.green),
+              Icon(Icons.mail, color: DesignTokens.colorSemanticActionPrimary),
               SizedBox(width: 8),
               Text('Inbox'),
             ],

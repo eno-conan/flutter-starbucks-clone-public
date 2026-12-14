@@ -87,7 +87,7 @@ port = 54324
 # sender_name = "Admin"
 
 [storage]
-enabled = false
+enabled = true
 # The maximum file size allowed (e.g. "5MB", "500KB").
 file_size_limit = "50MiB"
 
@@ -141,7 +141,13 @@ password_requirements = ""
 
 [auth.email]
 # Allow/disallow new user signups via email to your project.
-enable_signup = true
+# false: クライアントからの signUp（/auth/v1/signup）を拒否する。会員登録は Edge Function
+# completeSignup（仮登録トークンを検証し、service_role の admin.createUser で作成）だけが行う（Issue #1145）。
+# 本番への適用は、completeSignup を使う新アプリが普及してから（旧アプリの本登録が止まる）。
+# CLI v3 は「enable_signup is deprecated（v4 で削除）、enabled を使え」と警告するが、改名しない。
+# v3.0.0 で試すと、`enabled = false` ではメールの登録が拒否されず通ってしまった（GOTRUE_EXTERNAL_EMAIL_ENABLED=true になる）。
+# 旧キーなら email_provider_disabled で拒否される。v4 に上げる前に `enabled` の意味を調べてから改名する。
+enable_signup = false
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
@@ -173,6 +179,7 @@ otp_expiry = 3600
 
 [auth.sms]
 # Allow/disallow new user signups via SMS to your project.
+# CLI v3 の警告（enabled を使え）には従わない。理由は [auth.email] の同名キーのコメントを参照。
 enable_signup = false
 # If enabled, users need to confirm their phone number before signing in.
 enable_confirmations = false
@@ -211,9 +218,13 @@ auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
 max_enrolled_factors = 10
 
 # Control MFA via App Authenticator (TOTP)
+# 店舗アカウントを作れる管理者（app_metadata.role = 'store_admin'）に必須にするため有効にする（#1205）。
+# 必須にする本体は Edge Function createStoreAccount の aal2 確認で、この設定は登録と検証を使えるようにするだけ。
+# 本番は Dashboard の Authentication で別に設定する。2026-11-02 に本番の Dashboard で TOTP が Enabled であることを確認済み。
+# Pro プランが要るのは SMS MFA（[auth.mfa.phone]）だけで、TOTP には要らない（Dashboard の表示で確認）。上の一般的なコメントは CLI の雛形。
 [auth.mfa.totp]
-enroll_enabled = false
-verify_enabled = false
+enroll_enabled = true
+verify_enabled = true
 
 # Configure MFA via Phone Messaging
 [auth.mfa.phone]
@@ -283,6 +294,14 @@ FIREBASE_SERVICE_ACCOUNT = "env(FIREBASE_SERVICE_ACCOUNT)"
 RESEND_API_KEY           = "env(RESEND_API_KEY)"
 TEST_MAIL_ADDRESS        = "env(TEST_MAIL_ADDRESS)"
 HOSTING_DOMEIN           = "env(HOSTING_DOMEIN)"
+# orderAssistant（会話注文の発話解釈）。モデル ID は評価の結果で固定する（未登録なら関数の既定値）
+ANTHROPIC_API_KEY        = "env(ANTHROPIC_API_KEY)"
+ORDER_ASSISTANT_MODEL    = "env(ORDER_ASSISTANT_MODEL)"
+# exportArchiveToStorage の呼び出し元の検証（Issue #979）。
+# EXPORT_ARCHIVE_SECRET は Vault の export_archive_secret と同じ値にする。
+# EXPORT_ARCHIVE_AUTH_MODE は monitor（既定）→ enforce の順に切り替える。
+EXPORT_ARCHIVE_SECRET    = "env(EXPORT_ARCHIVE_SECRET)"
+EXPORT_ARCHIVE_AUTH_MODE = "env(EXPORT_ARCHIVE_AUTH_MODE)"
 
 # Use these configurations to customize your Edge Function.
 # [functions.MY_FUNCTION_NAME]
@@ -343,11 +362,46 @@ verify_jwt = false        # 未認証ユーザーから呼ばれる
 import_map = "./functions/checkEmailExists/deno.json"
 entrypoint = "./functions/checkEmailExists/index.ts"
 
+[functions.orderAssistant]
+enabled = true
+# ログイン済みの利用者だけが呼べる。匿名キーのトークンは関数内で getUser により弾く。
+verify_jwt = true
+import_map = "./functions/orderAssistant/deno.json"
+entrypoint = "./functions/orderAssistant/index.ts"
+
 [functions.exportArchiveToStorage]
 enabled = true
 # pg_cron → trigger_export_archive_to_storage() → net.http_post() から呼ばれる。
 # 呼び出し元（20260319000003）が Authorization ヘッダーを付けないため false が必須。
 # ここを true にすると月次のアーカイブエクスポートが 401 で止まる。
+#
+# 呼び出し元の検証は関数側で行う（Issue #979）。トリガー関数が Vault の共有シークレットを
+# `x-export-secret` ヘッダーで送り、関数の EXPORT_ARCHIVE_SECRET と照合する（auth.ts）。
+# EXPORT_ARCHIVE_AUTH_MODE が enforce のときだけ拒否する（未設定は monitor: 通してログに残す）。
 verify_jwt = false
-# import_map は指定しない（deno.json を持たず、npm: 指定で直接 import しているため）
+import_map = "./functions/exportArchiveToStorage/deno.json"
 entrypoint = "./functions/exportArchiveToStorage/index.ts"
+
+[functions.createPreSignupUser]
+enabled = true
+# 未ログインの利用者（仮会員登録画面）が呼ぶため false（checkEmailExists と同様）。
+# 代わりに関数内で IP 単位・メール単位のレート制限を行う（fail-closed）。
+verify_jwt = false
+import_map = "./functions/createPreSignupUser/deno.json"
+entrypoint = "./functions/createPreSignupUser/index.ts"
+
+[functions.completeSignup]
+enabled = true
+# 未ログインの利用者（本登録画面）が呼ぶため false。代わりに関数内で仮登録トークンを検証する
+# （期限内の行だけを使い、アカウントのメールアドレスはトークンの行から取る）。
+verify_jwt = false
+import_map = "./functions/completeSignup/deno.json"
+entrypoint = "./functions/completeSignup/index.ts"
+
+[functions.createStoreAccount]
+enabled = true
+# ログイン済みの管理者だけが呼ぶ。匿名キーのトークンは関数内の getUser で弾き、
+# 権限は app_metadata.role（'store_admin'）で判定する。
+verify_jwt = true
+import_map = "./functions/createStoreAccount/deno.json"
+entrypoint = "./functions/createStoreAccount/index.ts"

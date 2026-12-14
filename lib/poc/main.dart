@@ -1,8 +1,6 @@
-// ignore_for_file: library_private_types_in_public_api
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../app/menu.dart';
+import '../../app/launcher.dart';
 import 'widgets/realtime_widget.dart' as widgets;
 
 // BottomNavigationBarを含むメインのScaffold
@@ -19,8 +17,8 @@ class ScaffoldWithNavBar extends StatelessWidget {
         if (didPop) {
           return;
         }
-        // アプリのHome画面に戻る
-        context.go(MenuPage.routeName);
+        // ランチャー画面に戻る。ログイン済みの一般ユーザーも、ホームへ進めず留める
+        context.go(LauncherPage.routeName, extra: {LauncherPage.stayOnLauncherExtraKey: true});
       },
       child: Scaffold(
         body: navigationShell,
@@ -205,7 +203,7 @@ class WidgetB extends StatefulWidget {
   const WidgetB({super.key});
 
   @override
-  _WidgetBState createState() => _WidgetBState();
+  State<WidgetB> createState() => _WidgetBState();
 }
 
 class _WidgetBState extends State<WidgetB> {
@@ -412,7 +410,7 @@ class WidgetG extends StatefulWidget {
   const WidgetG({super.key});
 
   @override
-  _WidgetGState createState() => _WidgetGState();
+  State<WidgetG> createState() => _WidgetGState();
 }
 
 class _WidgetGState extends State<WidgetG> {

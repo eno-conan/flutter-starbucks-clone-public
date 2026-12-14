@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../../star_reward_exchange/main.dart';
-import '../main.dart';
 
 ///メッセージエリア
 class ETicketTabAvailableTicketsMsgareaExchangeEticket extends StatelessWidget {
@@ -14,13 +14,20 @@ class ETicketTabAvailableTicketsMsgareaExchangeEticket extends StatelessWidget {
     return SliverToBoxAdapter(
       key: const ValueKey('eticket-available-message'),
       child: Container(
-        height: MediaQuery.sizeOf(context).height * 0.06,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        color: Color(0xFF1E3932),
+        // 文言が折り返しても収まるよう、高さは下限だけを決める
+        constraints: BoxConstraints(minHeight: MediaQuery.sizeOf(context).height * 0.06),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        color: DesignTokens.colorBrandHouseGreen,
         child: Row(
           children: [
-            const MyCustomText(text: 'eTicketに交換できるStarがあります。', textColor: Colors.white),
-            const Spacer(),
+            const Expanded(
+              child: MyCustomText(
+                text: 'eTicketに交換できるStarがあります。',
+                textColor: Colors.white,
+                softwrap: true,
+              ),
+            ),
+            const SizedBox(width: 8),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 elevation: 0,
@@ -29,17 +36,13 @@ class ETicketTabAvailableTicketsMsgareaExchangeEticket extends StatelessWidget {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32.0)),
               ),
               onPressed: () {
-                context.push('${ETicket.routeName}/${ExchangeStarReward.routeName}');
-                // final fullPath = RouteFinder.getFullPath(
-                //   ExchangeStarReward.routeName,
-                // );
-                // context.push(fullPath.join());
+                context.push(ExchangeStarReward.routeName);
               },
               child: const MyCustomText(
                 text: '交換する',
                 fontSize: 14.0,
                 fontWeight: FontWeight.bold,
-                textColor: Color(0xFF4F645F),
+                textColor: DesignTokens.colorSemanticTextOnInverseMuted,
               ),
             ),
           ],

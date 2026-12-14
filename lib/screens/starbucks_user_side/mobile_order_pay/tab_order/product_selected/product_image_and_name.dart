@@ -30,7 +30,8 @@ class ProductImageAndName extends StatelessWidget {
               fit: BoxFit.cover, // 画像が角丸に合うように調整
             ),
           ),
-          MyCustomText(text: product.name, fontSize: 18),
+          // 商品名が長いときは、画像の右の残りの幅で折り返す
+          Expanded(child: MyCustomText(text: product.name, fontSize: 18, softwrap: true)),
         ],
       ),
     );

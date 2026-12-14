@@ -20,7 +20,7 @@
 | 開発用（POC）のルート | `lib/config/routes/poc_routes.dart` |
 | ディープリンクのパスと処理 | `lib/config/deep_link_paths.dart` |
 | ボトムナビゲーションのシェル | `lib/app/app_shell.dart`（`ScaffoldWithCustomNavBar`） |
-| 入口のランチャー画面 | `lib/app/launcher.dart` / `lib/constants/launcher_items.dart` |
+| 入口のランチャー画面 | `lib/app/launcher.dart` / `lib/app/launcher_items.dart` |
 | ルートのパス文字列 | 各画面クラスの `static String routeName` |
 
 ## 要約（TL;DR）
@@ -116,7 +116,8 @@ sequenceDiagram
 | Starbucks Store Side | 店舗側の注文一覧 |
 
 - SignUp と poc は、ランチャー画面の項目から外した（2026-11-06。しばらく使っていないため）。
-    - 外したのは項目だけで、ルート（`/starbucks_signup_page`、`/poc-home`）は残っている。
+    - SignUp のルート（`/starbucks_signup_page`）は残っている。ディープリンク `/register` の遷移先のため。
+    - POC のルート（`/poc-home` ほか）は、リリースビルドでは登録しない（`AppRouter.routesFor(includePoc: kDebugMode)`、#1130）。デバッグビルドだけに残る。
 
 - 店舗アカウント（`store_profiles` に紐づくユーザー）は、ログイン済みでも、ホームへ自動で進まず、ランチャー画面に留まる。
     - 判定は、`store_profiles` に自分の行があるかで行う（`isStoreAccountProvider`）。メールアドレスの形には依存しない。
@@ -140,7 +141,7 @@ sequenceDiagram
 flowchart TD
     ROOT["GoRouter"] --> AUTH["AuthRoutes<br/>会員登録・ログイン（6）"]
     ROOT --> MAIN["MainRoutes"]
-    ROOT --> POC["PocRoutes<br/>開発用（3 タブ）"]
+    ROOT --> POC["PocRoutes<br/>開発用（3 タブ。デバッグビルドのみ）"]
     MAIN --> MENU["ランチャー画面 /"]
     MAIN --> SHELL["StatefulShellRoute<br/>5 タブ"]
     MAIN --> SUB["サブ画面（トップレベル）"]
@@ -171,7 +172,7 @@ flowchart TD
     | `/starbucks_eticket_top` | e チケット | 標準 | なし |
     | `/starbucks_inbox` | インボックス | 標準 | なし |
     | `/starbucks_reward_exchange_list_page` | スターリワードに交換 | 標準 | extra なし（保有スターは画面が自分で取得する） |
-    | `starbucks_eticket_available_use_in_store` | e チケットの店内利用 | 右から左 | なし（先頭の `/` が無く、呼び出し元も見当たらない） |
+    | `/starbucks_eticket_available_use_in_store` | e チケットの店内利用（QR の表示。[0015](0015-eticket-use-in-store-qr.md)） | 右から左 | query `ticketId`（`user_tickets.id`。e チケット一覧の「店舗で使う」から `push`。一覧に無い ID・数字でない値は、QR を出さずに理由を表示する） |
     | `/starbucks_rewards_page` | リワード | 右から左 | なし |
     | `/under_development` | 未実装機能の案内 | 右から左 | query `feature`（機能名。サニタイズする） |
     | `/pay_payment_page` | 支払い（チャージ） `PayPayment` | 標準 | なし |
@@ -200,7 +201,7 @@ flowchart TD
 ??? info "開発用（POC）のルート（9 件）"
     - 3 タブのシェル（`ScaffoldWithNavBar`）: `/poc-home`、`/search`、`/profile`（query `tab`）。
     - `/profile` の子: `tab1/widget-b`（子: `widget-c`、query `data`）、`tab2/widget-e`（子: `widget-f`、`widget-g`（子: `widget-h`、query `data`））。
-    - ランチャー画面の「poc」から入る。ランチャー画面の項目は、リリースビルドでも表示される（課題）。
+    - リリースビルドでは登録しない（`kDebugMode`、#1130）。ランチャー画面に入口は無く、デバッグビルドでは URL で直接開く。
 
 ### 3.4 メイン画面の遷移図（ユーザー側）
 
@@ -209,9 +210,8 @@ flowchart TD
 ```mermaid
 flowchart TD
     MENU["ランチャー画面 /"] -->|"go（ログイン済みは自動）"| HOME
-    MENU -->|go| SIGNUP["本登録"]
+    DEEPLINK["ディープリンク /register"] -->|go| SIGNUP["本登録"]
     MENU -->|go| STORESIDE["店舗側 注文一覧"]
-    MENU -->|go| POC["POC"]
 
     subgraph TABS["ボトムナビゲーション（5 タブ）"]
         HOME["ホーム"]
@@ -388,7 +388,7 @@ sequenceDiagram
 | 互換性 | パス文字列は、メールのリンクと OS の設定に関わる。変更するときは、`/register` のリンクを確認する（[0004](0004-member-registration.md)） |
 | 性能 | タブの状態を保持し、切り替えを速くする。タブ切り替えのたびに、位置情報と店舗を更新する |
 | 可観測性 | 未登録のパスは警告ログに残す。Firebase Performance で、タブ切り替えとシェルの構築を計測する |
-| テスト | ルート定義（`AppRouter`）を検証するテストは、見当たらない。画面の Widget テストは、`test/helpers/tier1_screen.dart` で組み立てた小さなルーターを使う |
+| テスト | ルート定義（`AppRouter`）は、`test/config/app_router_test.dart` が、登録した全パスがルートに行き着くこと・未登録のパスが行き着かないこと（そのとき `errorBuilder` が `ErrorScreen` を出す）を確かめる。`errorBuilder` 自体は `app.dart` の中にあり、テストしていない。画面の Widget テストは、`test/helpers/tier1_screen.dart` で組み立てた小さなルーターを使う |
 | 移行 | 該当なし（現状の記録） |
 
 ## 6. 参考

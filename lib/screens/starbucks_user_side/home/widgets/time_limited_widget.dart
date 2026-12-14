@@ -1,17 +1,28 @@
 import 'package:flutter/material.dart';
-import '../../../../services/home/campaign_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../constants/design_tokens.g.dart';
+import '../../../../provider/auth_state_provider.dart';
+import '../../../../provider/service_providers.dart';
 
 /// 期間限定表示ウィジェット
 /// Star Dashなどのキャンペーンコンテンツを期間限定で表示する
-class TimeLimitedWidget extends StatelessWidget {
+class TimeLimitedWidget extends ConsumerWidget {
   const TimeLimitedWidget({super.key});
 
-  CampaignService get _campaignService => const CampaignService();
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // ユーザー ID が変わったときだけ判定し直す（tokenRefreshed では ID が同じなので再問い合わせしない）。
+    // 前提: 親が const で置いている（home/main.dart）。親が const でなくなると、親の再描画のたびに問い合わせが走る。
+    // Service 側の未ログイン判定とは役割が違う: ここは「いつ判定し直すか」、Service は「未ログインで問い合わせない」。
+    final userId = ref.watch(authStateProvider.select((auth) => auth.value?.id));
+    if (userId == null) {
+      return const SizedBox.shrink();
+    }
+
+    final campaignService = ref.read(campaignServiceProvider);
     return FutureBuilder<bool>(
-      future: _campaignService.isCampaignActive('september_campaign_2025'),
+      key: ValueKey(userId),
+      future: campaignService.isCampaignActive('september_campaign_2025'),
       builder: (context, snapshot) {
         // ローディング中やエラー時は非表示
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -43,15 +54,15 @@ class _StarDashDisplay extends StatelessWidget {
         crossAxisAlignment: .start,
         children: [
           Row(
-            children: [
-              const Icon(Icons.star, color: Colors.amber, size: 24),
-              const SizedBox(width: 8),
+            children: const [
+              Icon(Icons.star, color: Colors.amber, size: 24),
+              SizedBox(width: 8),
               Text(
                 'Star Dash',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Colors.amber[800],
+                  color: DesignTokens.colorSemanticTextPrimary,
                 ),
               ),
             ],

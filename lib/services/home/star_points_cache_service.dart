@@ -9,8 +9,9 @@ import '../auth_service.dart';
 
 /// スターポイント数:キャッシュサービスクラス
 class StarPointsCacheService {
-  StarPointsCacheService({this.cacheDuration = 3600000});
-  final supabase = Supabase.instance.client;
+  StarPointsCacheService(this._supabase, this._authService, {this.cacheDuration = 3600000});
+  final SupabaseClient _supabase;
+  final AuthService _authService;
   final dbHelper = DatabaseHelper.instance;
 
   // キャッシュの有効期間（ミリ秒）
@@ -43,10 +44,9 @@ class StarPointsCacheService {
 
     try {
       // スターポイントを関数を通じて取得
-      final AuthService authService = AuthService();
-      authService.getUserId();
+      _authService.getUserId();
 
-      final response = await supabase.rpc<num>(Rpcs.getTotalPointsWithExpirationFlagZero);
+      final response = await _supabase.rpc<num>(Rpcs.getTotalPointsWithExpirationFlagZero);
       // if (kDebugMode) {
       //   LoggerService.info('スターポイント(DBから): $response');
       // }

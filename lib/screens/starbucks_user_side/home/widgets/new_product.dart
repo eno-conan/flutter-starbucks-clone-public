@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../shared/helpers/launch_url.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 
@@ -22,7 +23,7 @@ class HomeNewProductSection extends StatelessWidget {
           ),
         ),
         child: InkWell(
-          splashColor: Color(0x30f010f0),
+          splashColor: DesignTokens.colorSemanticStateSplash,
           // 外部リンクを開く
           onTap: () => {launchURL(Uri.parse('https://www.starbucks.co.jp/cafe/royal-earlgrey/'))},
           child: const Row(

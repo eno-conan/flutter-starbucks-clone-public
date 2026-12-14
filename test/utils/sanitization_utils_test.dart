@@ -110,6 +110,12 @@ void main() {
         expect(result, isNot(contains('data:')));
       });
 
+      test('大文字で書かれた危険な文字列も、その部分だけが取り除かれること', () {
+        expect(SanitizationUtils.sanitizeQueryParameter('JAVASCRIPT:alert(1)'), 'alert(1)');
+        expect(SanitizationUtils.sanitizeQueryParameter('ONCLICK=alert(1)'), 'alert(1)');
+        expect(SanitizationUtils.sanitizeQueryParameter('DATA:abc'), 'abc');
+      });
+
       test('危険なパターンを含まない通常の値はそのまま(エスケープ済みで)返されること', () {
         const input = 'tab=1';
 

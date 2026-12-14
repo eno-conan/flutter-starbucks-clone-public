@@ -9,6 +9,8 @@ class ProductDetail {
     required this.temperatureTypeList,
     required this.sizeList,
     required this.price,
+    this.temperatureTypeIds = const [],
+    this.sizeIds = const [],
   });
 
   factory ProductDetail.fromJson(Map<String, dynamic> json) {
@@ -35,6 +37,24 @@ class ProductDetail {
             .toList() ??
         [];
 
+    // 名前と同じ並びでカタログIDを保持する（index+1 によるID推測を避けるため）
+    final List<int> temperatureTypeIds =
+        (json['product_temperature_types'] as List?)
+            ?.map(
+              (item) =>
+                  (item['temperature_types'] as Map<String, dynamic>)['temperature_type_id']
+                      as int? ??
+                  0,
+            )
+            .toList() ??
+        [];
+
+    final List<int> sizeIds =
+        (json['product_sizes'] as List?)
+            ?.map((item) => (item['sizes'] as Map<String, dynamic>)['size_id'] as int? ?? 0)
+            .toList() ??
+        [];
+
     // priceの抽出を修正
     final List<int> price =
         (json['product_sizes'] as List?)?.map((item) => item['price'] as int).toList() ?? [];
@@ -46,6 +66,8 @@ class ProductDetail {
       temperatureTypeList: temperatureTypeList,
       sizeList: sizeList,
       price: price,
+      temperatureTypeIds: temperatureTypeIds,
+      sizeIds: sizeIds,
     );
   }
   final int id;
@@ -54,6 +76,10 @@ class ProductDetail {
   final List<String> temperatureTypeList;
   final List<String> sizeList;
   final List<int> price;
+  // temperatureTypeList と同じ並びの temperature_type_id
+  final List<int> temperatureTypeIds;
+  // sizeList / price と同じ並びの size_id
+  final List<int> sizeIds;
 
   @override
   String toString() {

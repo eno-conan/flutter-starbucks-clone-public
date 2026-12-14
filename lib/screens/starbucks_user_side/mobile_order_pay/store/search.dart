@@ -2,14 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../constants/my_colors.dart';
 import '../../../../core/models/store_mobile_order.dart';
+import '../../../../provider/service_providers.dart';
 import '../../../../services/mobile_order_pay/store/store_cache_service.dart';
 import '../../../../shared/helpers/local_database.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 
 /// 店舗検索機能
-class StoreSearch extends StatefulWidget {
+class StoreSearch extends ConsumerStatefulWidget {
   const StoreSearch({
     super.key,
     required this.onValueSelected,
@@ -22,11 +24,11 @@ class StoreSearch extends StatefulWidget {
   final bool isMainView;
 
   @override
-  State<StoreSearch> createState() => _StoreSearchState();
+  ConsumerState<StoreSearch> createState() => _StoreSearchState();
 }
 
-class _StoreSearchState extends State<StoreSearch> {
-  final StoreCacheService cacheService = StoreCacheService();
+class _StoreSearchState extends ConsumerState<StoreSearch> {
+  late final StoreCacheService cacheService;
   List<StoreMobileOrder> _allStores = []; // すべての店舗のリスト
   List<StoreMobileOrder> _filteredStores = []; // 検索結果の店舗リスト
   // 検索履歴保存
@@ -42,6 +44,7 @@ class _StoreSearchState extends State<StoreSearch> {
   @override
   void initState() {
     super.initState();
+    cacheService = ref.read(storeCacheServiceProvider);
     _getStores();
     _loadSearchHistory();
     _storeNameFocusNode = FocusNode();
@@ -343,7 +346,6 @@ class _Header extends StatelessWidget {
                     borderSide: BorderSide(color: MyColors.loginFormField, width: 2),
                   ),
                 ),
-                cursorColor: MyColors.loginFormField,
                 keyboardType: TextInputType.streetAddress,
                 keyboardAppearance: Brightness.light,
                 validator: (value) {

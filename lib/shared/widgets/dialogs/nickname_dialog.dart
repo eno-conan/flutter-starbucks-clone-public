@@ -4,32 +4,48 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../constants/my_colors.dart';
-import '../../../constants/supabase_tables.dart';
 import '../../../core/models/user_nickname.dart';
+import '../../../data/repository/nickname_repository.dart';
 import '../texts/my_custom_text.dart';
 
 ///ニックネームに関するダイアログ表示
-void showNickNameModal(BuildContext context, {VoidCallback? onNicknameUpdated}) {
-  showDialog<void>(
+///
+/// ダイアログが閉じられると完了する Future を返す。
+Future<void> showNickNameModal(
+  BuildContext context, {
+  VoidCallback? onNicknameUpdated,
+  required NicknameRepository nicknameRepository,
+  required SupabaseClient supabaseClient,
+}) {
+  return showDialog<void>(
     context: context,
     barrierColor: Colors.black54,
     builder: (BuildContext context) {
-      return _NickNameDialog(onNicknameUpdated: onNicknameUpdated);
+      return _NickNameDialog(
+        onNicknameUpdated: onNicknameUpdated,
+        nicknameRepository: nicknameRepository,
+        supabaseClient: supabaseClient,
+      );
     },
   );
 }
 
 class _NickNameDialog extends StatefulWidget {
-  const _NickNameDialog({this.onNicknameUpdated});
+  const _NickNameDialog({
+    this.onNicknameUpdated,
+    required this.nicknameRepository,
+    required this.supabaseClient,
+  });
 
   final VoidCallback? onNicknameUpdated;
+  final NicknameRepository nicknameRepository;
+  final SupabaseClient supabaseClient;
 
   @override
   State<_NickNameDialog> createState() => _NickNameDialogState();
 }
 
 class _NickNameDialogState extends State<_NickNameDialog> {
-  final SupabaseClient _supabase = Supabase.instance.client;
   final TextEditingController _controller = TextEditingController();
   bool _isLoading = false;
   String _errorMessage = '';
@@ -88,13 +104,13 @@ class _NickNameDialogState extends State<_NickNameDialog> {
     });
 
     try {
-      final userId = _supabase.auth.currentUser?.id;
+      final userId = widget.supabaseClient.auth.currentUser?.id;
       if (userId == null) {
         throw Exception('ユーザーが認証されていません');
       }
 
       final userNickname = UserNickname(userId: userId, nickName: nickname);
-      await _supabase.from(Tables.userNickname).upsert(userNickname.toJson()).select().single();
+      await widget.nicknameRepository.upsertNickname(userNickname);
       if (mounted) {
         Navigator.of(context).pop(); // ダイアログを閉じる
         // ニックネーム更新完了を通知
@@ -149,7 +165,6 @@ class _NickNameDialogState extends State<_NickNameDialog> {
                   controller: _controller,
                   maxLength: 10,
                   onChanged: _onTextChanged,
-                  cursorColor: MyColors.greenButton,
                   decoration: InputDecoration(
                     filled: true,
                     fillColor: Colors.grey[300],

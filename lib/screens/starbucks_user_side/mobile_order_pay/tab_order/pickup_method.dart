@@ -1,29 +1,32 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../constants/my_colors.dart';
 import '../../../../constants/order_type.dart';
 import '../../../../core/models/cart.dart';
-import '../../../../data/repository/cart.dart';
-import '../../../../services/auth_service.dart';
+import '../../../../provider/connectivity_check_provider.dart';
+import '../../../../provider/repository_providers.dart';
+import '../../../../provider/service_providers.dart';
+import '../../../../shared/widgets/dialogs/offline_dialog.dart';
 import '../../../../shared/widgets/headers/fixed_header.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../mobileorder_tab_container.dart';
 import 'products.dart';
 
 /// 利用方法（店内飲食・テイクアウト・ドライブスルーの選択画面）
-class MobileOrderPickupMethod extends StatefulWidget {
+class MobileOrderPickupMethod extends ConsumerStatefulWidget {
   const MobileOrderPickupMethod({super.key});
   static String routeName = '/mobile_order_pickup_method';
 
   @override
-  State<MobileOrderPickupMethod> createState() => _MobileOrderPickupMethodState();
+  ConsumerState<MobileOrderPickupMethod> createState() => _MobileOrderPickupMethodState();
 }
 
-class _MobileOrderPickupMethodState extends State<MobileOrderPickupMethod> {
+class _MobileOrderPickupMethodState extends ConsumerState<MobileOrderPickupMethod> {
   // ドライブスルー対象店舗かどうか
   bool isDriveThruAvailable = false;
 
@@ -35,9 +38,8 @@ class _MobileOrderPickupMethodState extends State<MobileOrderPickupMethod> {
 
   Future<void> _loadData() async {
     try {
-      final SupabaseClient supabase = Supabase.instance.client;
-      final CartRepository cartRepository = CartRepository(supabase);
-      final authService = AuthService();
+      final cartRepository = ref.read(cartRepositoryProvider);
+      final authService = ref.read(authServiceProvider);
       final bool isAvaileble = await cartRepository.isStoreDriveThruAvailable(
         authService.getUserId(),
       );
@@ -71,16 +73,19 @@ class _MobileOrderPickupMethodState extends State<MobileOrderPickupMethod> {
           // モバイルオーダートップに戻る
           context.go(MobileOrderTabContainer.routeName);
         },
-        body: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: .start,
-          children: [
-            if (isDriveThruAvailable) // ドライブスルー(利用可能な場合のみ表示)
-              _DriveThru(),
-            _Togo(), // 持ち帰り
-            _InsideStore(), //店内飲食
-            _AttentionMessage(),
-          ],
+        // 画面が低い端末や、文字を大きくしたときに収まらないので、スクロールできるようにする
+        body: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: .start,
+            children: [
+              if (isDriveThruAvailable) // ドライブスルー(利用可能な場合のみ表示)
+                _DriveThru(),
+              _Togo(), // 持ち帰り
+              _InsideStore(), //店内飲食
+              _AttentionMessage(),
+            ],
+          ),
         ),
       ),
     );
@@ -200,7 +205,7 @@ class _InsideStore extends ConsumerWidget {
                   child: const MyCustomText(
                     text:
                         '※注文確定後に座席が確保できないことによるキャンセル、TO GO（お持ち帰り）への変更による消費税の返金はできません。あらかじめお席を確保の上ご注文ください',
-                    textColor: Color(0xFFB1B1B1),
+                    textColor: DesignTokens.colorSemanticTextDisabled,
                     softwrap: true,
                     fontSize: 14,
                   ),
@@ -216,17 +221,32 @@ class _InsideStore extends ConsumerWidget {
 }
 
 /// 選択ボタン
-class _SelectButton extends StatelessWidget {
+class _SelectButton extends ConsumerWidget {
   const _SelectButton({required this.orderType});
 
   final OrderType orderType;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final connectivity = ref.watch(connectivityCheckProvider);
     return FilledButton(
       onPressed: () async {
+        // オフライン確認
+        final isOffline = connectivity.when(
+          data: (results) => results.isEmpty || results.every((r) => r == ConnectivityResult.none),
+          loading: () => true,
+          error: (_, _) => true,
+        );
+
+        if (isOffline) {
+          if (context.mounted) {
+            showOfflineDialog(context);
+          }
+          return;
+        }
+
         // カート情報設定
-        await _handleOrderTypeSelection(orderType);
+        await _handleOrderTypeSelection(orderType, ref);
         // 画面遷移
         if (context.mounted) {
           context.go('${MobileOrderTabContainer.routeName}${MobileOrderProducts.routeName}');
@@ -244,14 +264,12 @@ class _SelectButton extends StatelessWidget {
 }
 
 /// 利用方法について、テーブルを更新
-Future<void> _handleOrderTypeSelection(OrderType orderType) async {
+Future<void> _handleOrderTypeSelection(OrderType orderType, WidgetRef ref) async {
   // カートテーブルデータを追加/挿入
-  final SupabaseClient supabase = Supabase.instance.client;
-
   try {
     // 既存のカート情報を取得
-    final CartRepository cartRepository = CartRepository(supabase);
-    final authService = AuthService();
+    final cartRepository = ref.read(cartRepositoryProvider);
+    final authService = ref.read(authServiceProvider);
     final currentCart = await cartRepository.getUserCart(authService.getUserId());
     if (currentCart != null) {
       // 店内/持ち帰り/ドライブスルーの値を更新

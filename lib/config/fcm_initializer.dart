@@ -17,7 +17,7 @@ class FCMInitializer {
       android: initializationSettingsAndroid,
     );
 
-    flutterLocalNotificationsPlugin.initialize(initializationSettings);
+    flutterLocalNotificationsPlugin.initialize(settings: initializationSettings);
 
     // Android用の通知チャンネル設定
     const AndroidNotificationChannel channel = AndroidNotificationChannel(
@@ -38,10 +38,10 @@ class FCMInitializer {
       // フォアグラウンドで通知を表示
       if (message.notification != null) {
         flutterLocalNotificationsPlugin.show(
-          message.hashCode,
-          message.notification!.title,
-          message.notification!.body,
-          NotificationDetails(
+          id: message.hashCode,
+          title: message.notification!.title,
+          body: message.notification!.body,
+          notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
               channel.id,
               channel.name,

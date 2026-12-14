@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# NVIDIA/OpenShell の providers/claude-code.yaml（55bf786）を、このリポジトリのイメージ向けに改変したもの。
+# Anthropic Console の API キー（従量課金）用。サブスクリプションのトークン用は claude-code-oauth.provider.yaml。
+# 取り込みは sandbox.sh setup --auth api-key から行う（手で取り込むなら: openshell provider profile import -f <このファイル>）。
+#
+# 元からの変更点:
+#   - binaries: 実体のパスにした。npm のグローバルインストールでは、/usr/bin/claude と
+#     /usr/local/bin/claude はシンボリックリンクで、照合は実体のパスで行われるため合わない。
+#     パスは sandbox.sh build が、イメージ内の `readlink -f $(command -v claude)` と一致するか検査する。
+#   - endpoints: statsig.anthropic.com と sentry.io を外した。認証情報はプロファイルの全 endpoints に束ねられ、
+#     claude.exe の子プロセス（curl など）も照合の対象なので、Anthropic 以外のホストを増やさないため。
+#     テレメトリを拒否しても claude -p は動いた（Issue #1035、datadog 宛ての拒否と、外した状態での実行で確認）。
+#
+# Client binaries:   claude（claude.exe）。
+# Credential scope:  ANTHROPIC_API_KEY / CLAUDE_API_KEY を x-api-key ヘッダで、下の endpoints にだけ送る。
+#                    静的な認証情報の差し替えは、サンドボックス内の環境変数の代替値をプロキシが書き換える方式で、
+#                    auth_style / header_name は付随メタデータ（docs/how-it-works/providers/profiles.mdx）。
+# Endpoint access:   api.anthropic.com だけ（推論）。access: read-write でパスを絞っていない。
+
+id: claude-code
+display_name: Claude Code
+description: Claude Code CLI
+category: agent
+inference_capable: true
+credentials:
+  - name: api_key
+    description: Anthropic API key used by Claude Code
+    env_vars: [ANTHROPIC_API_KEY, CLAUDE_API_KEY]
+    required: true
+    auth_style: header
+    header_name: x-api-key
+discovery:
+  credentials: [api_key]
+endpoints:
+  - host: api.anthropic.com
+    port: 443
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries: [/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe]

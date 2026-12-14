@@ -22,7 +22,7 @@ class ETicketRepository {
     LoggerService.info('利用可能eチケット取得開始: userId=$userId');
 
     try {
-      final response = await _supabase.rpc(
+      final response = await _supabase.rpc<List<Map<String, dynamic>>>(
         Rpcs.getUserAvailableTickets,
         params: {'p_user_id': userId},
       );
@@ -51,7 +51,7 @@ class ETicketRepository {
     LoggerService.info('利用済みeチケット取得開始: userId=$userId');
 
     try {
-      final response = await _supabase.rpc(
+      final response = await _supabase.rpc<List<Map<String, dynamic>>>(
         Rpcs.getUserUsedTickets,
         params: {'p_user_id': userId},
       );

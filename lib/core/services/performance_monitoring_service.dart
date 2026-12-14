@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_performance/firebase_performance.dart';
 import 'package:flutter/foundation.dart';
 
+import 'logger_service.dart';
+
 /// Firebase Performance monitoring を共通化するサービス
 /// AOP（Aspect-Oriented Programming）ライクな実装で
 /// パフォーマンス計測のボイラープレートコードを削減
@@ -43,8 +45,7 @@ class PerformanceMonitoringService {
       return result;
     } catch (e, stackTrace) {
       trace.incrementMetric('execution_error', 1);
-      debugPrint('Performance trace error in $traceName: $e');
-      debugPrint('StackTrace: $stackTrace');
+      LoggerService.warn('計測対象の処理でエラーが発生しました: trace=$traceName', e, stackTrace);
       rethrow;
     } finally {
       trace.stop();
@@ -79,8 +80,7 @@ class PerformanceMonitoringService {
       return result;
     } catch (e, stackTrace) {
       trace.incrementMetric('execution_error', 1);
-      debugPrint('Performance trace error in $traceName: $e');
-      debugPrint('StackTrace: $stackTrace');
+      LoggerService.warn('計測対象の処理でエラーが発生しました: trace=$traceName', e, stackTrace);
       rethrow;
     } finally {
       await trace.stop();
@@ -169,54 +169,5 @@ class PerformanceMonitoringService {
     metrics?.forEach((key, value) {
       trace.incrementMetric(key, value);
     });
-  }
-}
-
-/// Extension methods for easier usage
-extension AsyncFunctionPerformanceMonitoring<T> on Future<T> Function() {
-  /// 非同期関数にパフォーマンス計測を追加
-  ///
-  /// Usage:
-  /// ```dart
-  /// final result = await (() => _loadData()).withPerformanceMonitoring(
-  ///   'products_load',
-  ///   attributes: {'category': 'drinks'},
-  /// );
-  /// ```
-  Future<T> withPerformanceMonitoring(
-    String traceName, {
-    Map<String, String>? attributes,
-    Map<String, int>? metrics,
-  }) {
-    return PerformanceMonitoringService().measureAsync(
-      traceName,
-      this,
-      attributes: attributes,
-      metrics: metrics,
-    );
-  }
-}
-
-extension SyncFunctionPerformanceMonitoring<T> on T Function() {
-  /// 同期関数にパフォーマンス計測を追加
-  ///
-  /// Usage:
-  /// ```dart
-  /// final result = (() => _processData()).withPerformanceMonitoring(
-  ///   'data_processing',
-  ///   metrics: {'item_count': 100},
-  /// );
-  /// ```
-  T withPerformanceMonitoring(
-    String traceName, {
-    Map<String, String>? attributes,
-    Map<String, int>? metrics,
-  }) {
-    return PerformanceMonitoringService().measureSync(
-      traceName,
-      this,
-      attributes: attributes,
-      metrics: metrics,
-    );
   }
 }

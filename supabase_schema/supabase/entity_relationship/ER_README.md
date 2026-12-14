@@ -26,11 +26,11 @@ npm run schema:docs                 # .mmd を生成し、続けて .svg へ変�
 
 | ファイル | 内容 |
 |---|---|
-| `er_diagram_full` | 全テーブルの関連を表示した完全版ER図 |
+| `er_diagram_full` | テーブル間の関連だけを示す全体図。カラムは下の機能別の図と定義書を参照。関連のないテーブルは載せない（`.mmd` 内のコメントに一覧） |
 | `er_diagram_user` | ユーザー・認証関連 |
 | `er_diagram_product` | 商品・カテゴリ関連 |
-| `er_diagram_order` | 注文・カート関連 |
-| `er_diagram_star` | スター・リワード関連 |
+| `er_diagram_order` | 注文・カート関連。アーカイブ表はテーブル名のみ（カラムは定義書を参照） |
+| `er_diagram_star` | スター・リワード関連。アーカイブ表はテーブル名のみ（カラムは定義書を参照） |
 | `er_diagram_eticket` | eチケット関連 |
 | `er_diagram_store` | 店舗・スタッフ関連 |
 

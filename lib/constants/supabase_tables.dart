@@ -2,6 +2,8 @@
 class Tables {
   // 店舗情報
   static const String stores = 'stores';
+  // 店舗アカウント（ログインユーザーと店舗の紐づけ）
+  static const String storeProfiles = 'store_profiles';
   // ユーザトークン情報
   static const String userFcmTokens = 'user_fcm_tokens';
   //仮登録の会員情報

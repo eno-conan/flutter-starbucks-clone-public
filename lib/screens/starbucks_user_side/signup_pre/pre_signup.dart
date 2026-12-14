@@ -1,17 +1,16 @@
-// ignore_for_file: use_build_context_synchronously
-
-import 'dart:math';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/my_colors.dart';
-import '../../../constants/supabase_rpcs.dart';
-import '../../../constants/supabase_tables.dart';
-import '../../../core/models/pre_signup_users.dart';
+import '../../../constants/route_paths.dart';
 import '../../../core/services/logger_service.dart';
+import '../../../provider/repository_providers.dart';
 import '../../../shared/widgets/indicators/circular_progress_indicator.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
 import 'pre_signup_completion.dart';
@@ -19,7 +18,7 @@ import 'pre_signup_completion.dart';
 /// 新規会員登録の仮登録メール送信フォーム
 class PreSignUp extends StatefulWidget {
   const PreSignUp({super.key});
-  static String routeName = '/starbucks_pre_signup_page';
+  static String routeName = RoutePaths.preSignup;
 
   @override
   State<PreSignUp> createState() => _PreSignUpState();
@@ -38,7 +37,15 @@ class _PreSignUpState extends State<PreSignUp> {
           onPressed: () => context.pop(),
         ),
       ),
-      body: SafeArea(child: Column(children: const [_Header(), _Form()])),
+      // 文字を大きくするとフォームが画面に収まらないので、ヘッダーを残してフォームだけスクロールさせる
+      body: SafeArea(
+        child: Column(
+          children: const [
+            _Header(),
+            Expanded(child: SingleChildScrollView(child: _Form())),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -139,14 +146,10 @@ class _FormState extends State<_Form> {
                 fillColor: MyColors.greenText,
                 hoverColor: MyColors.greenText,
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey)),
-                focusedBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(color: MyColors.greenText),
-                ),
                 errorText: _emailError,
                 errorStyle: TextStyle(color: Colors.red),
               ),
               keyboardType: TextInputType.emailAddress,
-              cursorColor: MyColors.greenText,
               onChanged: (value) {
                 setState(() {}); // リアルタイムで表示を更新
               },
@@ -188,7 +191,10 @@ class _FormState extends State<_Form> {
             ),
             const Padding(
               padding: EdgeInsets.only(left: 32.0),
-              child: Text('My Starbucks利用規約', style: TextStyle(fontSize: 16, color: Colors.green)),
+              child: Text(
+                'My Starbucks利用規約',
+                style: TextStyle(fontSize: 16, color: DesignTokens.colorSemanticActionPrimary),
+              ),
             ),
             const SizedBox(height: 24),
             const Text('こちらでよろしいでしょうか', style: TextStyle(fontSize: 14)),
@@ -210,51 +216,57 @@ class _FormState extends State<_Form> {
   }
 }
 
-//32桁のトークン値を作成
-String craeteTokenValue() {
-  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  final rand = Random.secure();
-  return List.generate(32, (index) => chars[rand.nextInt(chars.length)]).join();
-}
-
 // メール送信ボタン
-class _ButtonSendEmail extends StatelessWidget {
+class _ButtonSendEmail extends ConsumerWidget {
   const _ButtonSendEmail({required this.isFormValid, required this.email});
   final bool isFormValid;
   final String email;
 
   // 登録済メールアドレスを検索し、同一のアドレスが存在するか判定
-  Future<bool> _isUniqueEmailAddress(BuildContext context) async {
+  // 戻り値: true=ユニーク / false=登録済み / null=エラー
+  Future<bool?> _isUniqueEmailAddress(WidgetRef ref) async {
     try {
-      final SupabaseClient supabase = Supabase.instance.client;
-      final response = await supabase.rpc<bool>(
-        Rpcs.checkSignupEmailExists,
-        params: {'input_email': email},
+      final preSignupRepository = ref.read(preSignupRepositoryProvider);
+      final response = await preSignupRepository.checkEmailExists(email);
+      // レスポンスデータの型と値をログ出力（原因調査用）
+      LoggerService.info(
+        'checkEmailExists response: status=${response.status}, '
+        'dataType=${response.data?.runtimeType}, data=${response.data}',
       );
-      return !response;
-    } catch (e) {
-      if (kDebugMode) {
-        LoggerService.warn('Error checking email: $e');
+      // supabase_flutter v2 系は 4xx/5xx で FunctionException を throw するが念のため
+      if (response.status == 429) {
+        return null;
       }
-      // エラー処理
-      return false;
+      // response.data は Map<String, dynamic> のはずだが、
+      // String で返ってくるケースに備えてフォールバック
+      final dynamic raw = response.data;
+      late Map<String, dynamic> data;
+      if (raw is Map<String, dynamic>) {
+        data = raw;
+      } else if (raw is String) {
+        data = jsonDecode(raw) as Map<String, dynamic>;
+      } else {
+        LoggerService.warn('checkEmailExists: unexpected data type: ${raw?.runtimeType}');
+        return null;
+      }
+      return !(data['exists'] as bool);
+    } on FunctionException catch (e) {
+      LoggerService.warn('checkEmailExists FunctionException: status=${e.status}');
+      return null;
+    } catch (e) {
+      LoggerService.warn('checkEmailExists unexpected error: $e');
+      return null;
     }
   }
 
   //仮会員として、テーブルへ情報登録
-  Future<void> _handleSendEmail(BuildContext context) async {
-    // テーブルへデータを登録(登録をトリガーにしてメール送信)
-    final preSignupUsers = PreSignupUsers(token: craeteTokenValue(), email: email);
-    final SupabaseClient supabase = Supabase.instance.client;
-    final response = await supabase
-        .from(Tables.preSignupUsers)
-        .insert(preSignupUsers.toJson())
-        .select()
-        .single();
+  Future<void> _handleSendEmail(BuildContext context, WidgetRef ref) async {
+    // Edge Function createPreSignupUser で仮登録(トークンはサーバーが生成。登録をトリガーにしてメール送信)
+    final preSignupRepository = ref.read(preSignupRepositoryProvider);
+    final response = await preSignupRepository.insertPreSignupUser(email);
     if (kDebugMode) {
       LoggerService.info('仮会員登録完了: $response');
     }
-    // throw Exception('メール送信に失敗しました'); // デバッグ用の例外
   }
 
   void navigateToCompletePage(BuildContext context) {
@@ -262,31 +274,59 @@ class _ButtonSendEmail extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Center(
       child: FilledButton(
         onPressed: isFormValid
             ? () async {
                 showCircularProgressIndicator(context);
                 try {
-                  final isUnique = await _isUniqueEmailAddress(context);
-                  if (isUnique) {
-                    await _handleSendEmail(context);
+                  final isUnique = await _isUniqueEmailAddress(ref);
+                  if (!context.mounted) {
+                    return;
+                  }
+                  if (isUnique == null) {
+                    // サーバーエラー・レート制限
+                    context.pop();
+                    _showServerErrorDialog(context);
+                  } else if (isUnique) {
+                    await _handleSendEmail(context, ref);
+                    if (!context.mounted) {
+                      return;
+                    }
                     navigateToCompletePage(context);
                   } else {
                     context.pop();
                     _showAlreadyInputRegisteredEmailAddressDialog(context);
                   }
-                } catch (e) {
-                  context.pop();
-                  if (kDebugMode) {
-                    LoggerService.warn('仮会員登録処理でエラーが発生しました。: $e');
+                } on FunctionException catch (e) {
+                  // createPreSignupUser の失敗。本文（メールアドレスを含みうる）は出さず、status だけ記録する
+                  LoggerService.warn('仮会員登録処理でエラーが発生しました。: status=${e.status}');
+                  if (!context.mounted) {
+                    return;
                   }
+                  context.pop();
+                  if (e.status == 409) {
+                    // 登録済み（checkEmailExists の直後に別経路で登録された場合など）
+                    _showAlreadyInputRegisteredEmailAddressDialog(context);
+                  } else {
+                    // 429（回数超過）・503（障害）・400/500 など
+                    _showServerErrorDialog(context);
+                  }
+                } catch (e) {
+                  LoggerService.warn('仮会員登録処理でエラーが発生しました。: ${e.runtimeType}');
+                  if (!context.mounted) {
+                    return;
+                  }
+                  context.pop();
+                  _showServerErrorDialog(context);
                 }
               }
             : null,
         style: FilledButton.styleFrom(
-          backgroundColor: isFormValid ? MyColors.greenButton : Color(0xFF999999),
+          backgroundColor: isFormValid
+              ? MyColors.greenButton
+              : DesignTokens.colorSemanticTextDisabled,
           minimumSize: const Size(0, 60),
           padding: const EdgeInsets.symmetric(horizontal: 25),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
@@ -300,6 +340,46 @@ class _ButtonSendEmail extends StatelessWidget {
       ),
     );
   }
+}
+
+// サーバーエラー・レート制限時のダイアログ
+void _showServerErrorDialog(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    barrierColor: Colors.black54,
+    builder: (BuildContext context) {
+      return Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+          padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 30),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const MyCustomText(text: 'エラーが発生しました。', fontSize: 24),
+              const SizedBox(height: 10),
+              const MyCustomText(text: 'しばらく時間をおいてから再度お試しください。', fontSize: 14, softwrap: true),
+              const SizedBox(height: 30),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: () => context.pop(),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: MyColors.greenButton,
+                    padding: const EdgeInsets.symmetric(horizontal: 25),
+                    minimumSize: const Size(0, 35),
+                  ),
+                  child: const MyCustomText(text: 'OK', fontSize: 16, textColor: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 // 登録済メールアドレスが入力された場合のダイアログ表示

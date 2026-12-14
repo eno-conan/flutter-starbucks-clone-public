@@ -1,46 +1,24 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../core/services/device/device_id_service.dart';
 import '../core/services/logger_service.dart';
 import 'auth_service.dart';
 
 /// 通知許可管理サービス
 ///
 /// このサービスは以下の機能を提供します：
-/// - FCM通知許可の一回限りリクエスト管理
-/// - ログイン成功時の通知許可処理
-/// - 重複リクエストの防止
+/// - ログイン成功時の通知許可処理とFCMトークン登録
 class NotificationPermissionService {
   NotificationPermissionService(this._authService);
-  static const String _hasRequestedPermissionKey = 'has_requested_notification_permission';
-  static const String _userIdKey = 'last_permission_requested_user_id';
 
   final AuthService _authService;
 
-  /// ログイン成功後に通知許可をリクエストする
+  /// ログイン成功後に通知許可をリクエストし、FCMトークンを登録する
   ///
-  /// 各ユーザーに対して一回のみ実行される
-  /// すでにリクエスト済みの場合は再度表示されない
+  /// ログインのたびに実行される（OS側でキャッシュするため許可ダイアログは再表示されない）
   Future<void> requestPermissionAfterLogin() async {
     try {
-      final currentUserId = _authService.getUserId();
-      final prefs = await SharedPreferences.getInstance();
-
-      // 現在のユーザーが既にリクエスト済みかチェック
-      final hasRequested = prefs.getBool(_hasRequestedPermissionKey) ?? false;
-      final lastUserId = prefs.getString(_userIdKey);
-
-      // 同じユーザーで既にリクエスト済みなら何もしない
-      if (hasRequested && lastUserId == currentUserId) {
-        return;
-      }
-
-      // 通知許可をリクエスト
       await _requestPermission();
-
-      // リクエスト済みフラグを設定
-      await prefs.setBool(_hasRequestedPermissionKey, true);
-      await prefs.setString(_userIdKey, currentUserId);
     } catch (e) {
       if (kDebugMode) {
         LoggerService.warn('通知許可リクエストエラー: $e');
@@ -68,6 +46,10 @@ class NotificationPermissionService {
   /// - `_authService.setFcmTokenAndNotifySetting()` メソッド
   Future<void> _requestPermission() async {
     try {
+      final deviceIdService = DeviceIdService();
+      final deviceId = await deviceIdService.getDeviceId();
+      final deviceName = await deviceIdService.getDeviceName();
+
       // Request notification permission
       final NotificationSettings settings = await FirebaseMessaging.instance.requestPermission();
 
@@ -75,7 +57,12 @@ class NotificationPermissionService {
       if (settings.authorizationStatus == AuthorizationStatus.authorized ||
           settings.authorizationStatus == AuthorizationStatus.provisional) {
         if (fcmToken != null) {
-          await _authService.setFcmTokenAndNotifySetting(fcmToken, true);
+          await _authService.setFcmTokenAndNotifySetting(
+            fcmToken,
+            true,
+            deviceId: deviceId,
+            deviceName: deviceName,
+          );
         } else {
           if (kDebugMode) {
             LoggerService.warn('Failed to get FCM token');
@@ -83,7 +70,12 @@ class NotificationPermissionService {
         }
       } else {
         if (fcmToken != null) {
-          await _authService.setFcmTokenAndNotifySetting(fcmToken, false);
+          await _authService.setFcmTokenAndNotifySetting(
+            fcmToken,
+            false,
+            deviceId: deviceId,
+            deviceName: deviceName,
+          );
         } else {
           if (kDebugMode) {
             LoggerService.warn('Failed to get FCM token');
@@ -98,12 +90,5 @@ class NotificationPermissionService {
         LoggerService.warn('Error requesting notification permission: $e');
       }
     }
-  }
-
-  /// 通知許可リクエスト履歴をクリア（テスト用）
-  Future<void> clearPermissionHistory() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_hasRequestedPermissionKey);
-    await prefs.remove(_userIdKey);
   }
 }

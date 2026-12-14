@@ -59,6 +59,14 @@ void showOrderConfirmationDialog(
                       fontWeight: FontWeight.bold,
                     ),
                   const SizedBox(height: 15),
+                  // 注文後は、すぐに調理を始める。確定の前に、取り消せないことを伝える（Issue #1209）
+                  const MyCustomText(
+                    text: '注文確定後は、すぐに調理を始めるため、キャンセルできません。',
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    softwrap: true,
+                  ),
+                  const SizedBox(height: 15),
                   const MyCustomText(text: '注文確定とともに・・・', fontSize: 14, softwrap: true),
                   const MyCustomText(
                     text: '受取時間は多少前後するかもしれません。',

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vector_graphics/vector_graphics_compat.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../provider/auth_state_provider.dart';
 import '../../../shared/widgets/error_screen.dart';
 import '../../../shared/widgets/headers/fixed_header.dart';
@@ -22,8 +23,8 @@ class ETicket extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authAsync = ref.watch(authStateProvider);
     return authAsync.when(
-      loading: () => const SliverToBoxAdapter(child: SplashScreen()),
-      error: (error, _) => SliverToBoxAdapter(child: ErrorScreen(error: error.toString())),
+      loading: () => const SplashScreen(),
+      error: (error, _) => ErrorScreen(error: error.toString()),
       data: (user) => user != null
           ? const ETicketLoginedContents()
           : FixedHeaderCommonComponent(
@@ -64,7 +65,7 @@ class _EticketNotLoginedContents extends StatelessWidget {
               MyCustomText(text: 'ログインが必要です', fontSize: 18),
               MyCustomText(
                 text: 'ログインすると受け取ったeTicketを表示することができます',
-                textColor: Color(0xFFA4A4A4),
+                textColor: DesignTokens.colorSemanticTextDisabled,
                 fontSize: 16,
                 softwrap: true,
               ),

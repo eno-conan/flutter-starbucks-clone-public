@@ -24,7 +24,7 @@ class StoreRepository {
     double longitude, {
     double radiusKm = 30.0,
   }) async {
-    final response = await _supabase.rpc(
+    final response = await _supabase.rpc<List<Map<String, dynamic>>>(
       Rpcs.getNearbyStores,
       params: {'lat': latitude, 'lng': longitude, 'radius_km': radiusKm},
     );
@@ -50,9 +50,7 @@ class StoreRepository {
       debugPrint('DBからstoresテーブルデータ取得');
     }
 
-    // 実際のSupabaseクエリを実装する場合はここに追加
-    // 現在はダミーデータを返す
-    final List<Map<String, dynamic>> storeData = [];
+    final List<Map<String, dynamic>> storeData = await _supabase.from('stores').select();
 
     // 取得したデータをローカルキャッシュに保存
     await _cacheData(cacheKey, storeData);
@@ -142,13 +140,21 @@ class StoreRepository {
 
       if (result.isNotEmpty) {
         final cacheData = result.first;
-        final timestamp = cacheData['timestamp'] as int;
+        final timestamp = cacheData['timestamp'] as int?;
+        if (timestamp == null) {
+          return null;
+        }
+
         final now = DateTime.now().millisecondsSinceEpoch;
 
         // キャッシュの有効期限をチェック
         if (now - timestamp < _cacheDuration) {
-          final dataString = cacheData['data'] as String;
-          final List<dynamic> jsonList = jsonDecode(dataString);
+          final dataString = cacheData['data'] as String?;
+          if (dataString == null) {
+            return null;
+          }
+
+          final jsonList = jsonDecode(dataString) as List<dynamic>;
           return jsonList.cast<Map<String, dynamic>>();
         }
       }

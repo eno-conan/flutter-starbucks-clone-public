@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../constants/my_colors.dart';
 import '../../../../constants/supabase_rpcs.dart';
 import '../../../../provider/auth_state_provider.dart';
+import '../../../../provider/service_providers.dart';
 import '../../../../services/home/star_points_cache_service.dart';
 import '../../../../shared/widgets/splash_screen.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
@@ -42,23 +43,24 @@ class _SectionCurrentStarPoints extends StatelessWidget {
 }
 
 ///ポイントのゲージ表示
-class _ColumnGaugePoint extends StatefulWidget {
+class _ColumnGaugePoint extends ConsumerStatefulWidget {
   const _ColumnGaugePoint();
 
   @override
-  State<_ColumnGaugePoint> createState() => _ColumnGaugePointState();
+  ConsumerState<_ColumnGaugePoint> createState() => _ColumnGaugePointState();
 }
 
-class _ColumnGaugePointState extends State<_ColumnGaugePoint> {
+class _ColumnGaugePointState extends ConsumerState<_ColumnGaugePoint> {
   double _starPoints = 0;
   bool _isLoading = true;
   bool _hasError = false; // エラーフラグを追加
-  final StarPointsCacheService _starPointscacheService = StarPointsCacheService();
+  late final StarPointsCacheService _starPointscacheService;
   bool _isInitialized = false;
 
   @override
   void initState() {
     super.initState();
+    _starPointscacheService = ref.read(starPointsCacheServiceProvider);
     _loadData();
     _isInitialized = true;
   }
@@ -226,10 +228,7 @@ class _ColumnGaugePointState extends State<_ColumnGaugePoint> {
         Row(
           mainAxisSize: MainAxisSize.min,
           spacing: 15,
-          children: [
-            _ExChangeStarRewardContainer(starPoints: _starPoints),
-            const _CheckDetailContainer(),
-          ],
+          children: const [_ExChangeStarRewardContainer(), _CheckDetailContainer()],
         ),
       ],
     );
@@ -238,17 +237,15 @@ class _ColumnGaugePointState extends State<_ColumnGaugePoint> {
 
 ///スターリワード交換ボタン
 class _ExChangeStarRewardContainer extends StatelessWidget {
-  const _ExChangeStarRewardContainer({required this.starPoints});
-  final double starPoints;
+  const _ExChangeStarRewardContainer();
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: 180,
       child: FilledButton(
-        onPressed: () {
-          context.push(ExchangeStarReward.routeName, extra: {'starPoints': starPoints});
-        },
+        // 保有スターは、交換画面が自分で取得する
+        onPressed: () => context.push(ExchangeStarReward.routeName),
         style: FilledButton.styleFrom(
           backgroundColor: MyColors.darkGreenButton,
           side: const BorderSide(color: MyColors.darkGreenButton),

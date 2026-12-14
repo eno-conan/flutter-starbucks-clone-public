@@ -19,7 +19,7 @@ lib/screens/starbucks_user_side/signup_pre/
 
 ```
 lib/core/models/
-└── pre_signup_users.dart        // 仮会員データモデル
+└── pre_signup_user.dart         // 仮会員データモデル
 
 lib/constants/
 ├── supabase_tables.dart        // テーブル名定数
@@ -53,8 +53,7 @@ lib/constants/
     - 重複時はエラーダイアログ表示
 
 4. **仮登録処理**
-    - 32桁セキュアトークン生成
-    - Supabaseテーブルへのデータ挿入
+    - Edge Function `createPreSignupUser` の呼び出し（トークンの生成・保存・メール送信はサーバー側）
 
 ### 3.2 バリデーション機能
 
@@ -72,46 +71,32 @@ bool _isEmailValid(String email) {
 
 ### 3.3 トークン生成機能
 
-#### セキュリティ仕様
-```dart
-String createTokenValue() {
-  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  final rand = Random.secure();
-  return List.generate(32, (index) => chars[rand.nextInt(chars.length)]).join();
-}
-```
-
-- **文字種**: 英数字（大文字・小文字・数字）
-- **長さ**: 32文字
-- **生成方式**: Random.secure()使用
+- トークンは、アプリでは生成しない。Edge Function `createPreSignupUser` がサーバー側で生成し、メールにだけ載せる。
+- アプリが送るのは、メールアドレスだけ。
+- 生成方式（文字種・長さ・乱数）は、[設計書 0004: 会員登録](../../design/0004-member-registration.md) の 3.2 を参照。
 
 ## 4. データベース連携
 
 ### 4.1 使用テーブル
-- `pre_signup_users`: 仮会員情報格納テーブル
+- `pre_signup_users`: 仮会員情報格納テーブル。アプリからは直接読み書きせず、Edge Function 経由でのみ操作する（`PreSignupRepository`）。
 
-### 4.2 使用RPC関数
-- `checkSignupEmailExists`: メールアドレス重複チェック
+### 4.2 使用する Edge Function
+
+- `checkEmailExists`: メールアドレスの重複チェック
+- `createPreSignupUser`: 仮会員の登録（トークンの生成・保存・メール送信）
 
 ### 4.3 データフロー
 
 1. **重複チェック**
 
     ```dart
-    final response = await supabase.rpc(
-      Rpcs.checkSignupEmailExists,
-      params: {'input_email': email},
-    );
+    final response = await preSignupRepository.checkEmailExists(email);
     ```
 
-2. **仮会員データ挿入**
+2. **仮会員の登録**
 
     ```dart
-    final response = await supabase
-      .from(Tables.preSignupUsers)
-      .insert(preSignupUsers.toJson())
-      .select()
-      .single();
+    final response = await preSignupRepository.insertPreSignupUser(email);
     ```
 
 ## 5. UI/UX設計
@@ -153,7 +138,7 @@ void _showAlreadyInputRegisteredEmailAddressDialog(BuildContext context) {
 ## 7. セキュリティ考慮事項
 
 ### 7.1 データ保護
-- セキュアトークン生成による認証強化
+- トークンをサーバー側で生成し、メールにだけ載せる（アプリには渡さない）
 - メールアドレスの適切な検証
 
 ### 7.2 入力値検証
@@ -177,7 +162,6 @@ void _showAlreadyInputRegisteredEmailAddressDialog(BuildContext context) {
 | Flutter | UIフレームワーク |
 | Supabase | バックエンドサービス |
 | Go Router | ナビゲーション管理 |
-| Dart Random.secure | セキュアトークン生成 |
 
 ## 10. 関連ドキュメント
 
@@ -188,6 +172,7 @@ void _showAlreadyInputRegisteredEmailAddressDialog(BuildContext context) {
 
 | 日付 | 変更内容 | 担当者 |
 |------|---------|--------|
-| 2025-09-23 | 初版作成 | システム自動生成 |
+| 2025-09-23 | 初版作成 | （記録なし） |
 | 2025-09-23 | トークン生成関数名修正対応 | PR #258 |
+| 2026-11-29 | 現行実装に合わせて修正（トークン生成・重複チェック・仮登録をサーバー側の Edge Function に。#1100） | Claude Code |
 | 2025-09-23 | ドキュメンテーションコメント簡素化対応 | PR #266 |

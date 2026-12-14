@@ -2,7 +2,7 @@
 
 プロジェクト: flutter-testingapp
 作成日: 2025年7月20日
-最終更新: 2026年8月20日
+最終更新: 2026年12月4日
 
 > ⚠️ **この定義書は実スキーマからの自動生成物です。**
 > 「テーブル定義」以降のセクションを手で編集しても `npm run schema:docs` で上書きされます。
@@ -25,7 +25,7 @@ supabase_schema/supabase/entity_relationship/
 ### ファイル一覧
 
 #### 全体図
-- **er_diagram_full.mmd / .svg** - 全テーブルの関連を表示した完全版ER図
+- **er_diagram_full.mmd / .svg** - テーブル間の関連だけを示す全体図（カラムは機能別ER図を参照）
 
 #### 機能別ER図
 - **er_diagram_user.mmd / .svg** - ユーザー・認証関連
@@ -212,6 +212,8 @@ supabase_schema/supabase/entity_relationship/
 | 店舗番号 | store_number | bpchar(4) |  | stores.store_number | NOT NULL |
 | 利用区分 | usage | smallint |  |  | デフォルト: 1, NOT NULL, CHECK制約: usage = ANY (ARRAY[1, 2, 3]) |
 | 消費税率 | tax_rate | smallint |  |  | NOT NULL, CHECK制約: (tax_rate >= 0) AND (tax_rate <= 100) |
+| 使用したeチケットID | user_ticket_id | integer |  |  |  |
+| eチケット割引額 | e_ticket_discount_amount | integer |  |  | CHECK制約: (e_ticket_discount_amount IS NULL) OR (e_ticket_discount_amount >= 0) |
 
 **CHECK制約**: `CHECK ((price_with_tax >= price_without_tax))`
 
@@ -496,6 +498,7 @@ Supabase Realtime 検証用のPoCテーブル。本番機能では使用しな�
 | 商品名 | name | text |  |  | NOT NULL |
 | 画像URL | image_url | text |  |  |  |
 | 必要ポイント | points | integer |  |  | NOT NULL |
+| 割引額 | discount_amount | integer |  |  | CHECK制約: (discount_amount IS NULL) OR (discount_amount > 0) |
 
 ---
 

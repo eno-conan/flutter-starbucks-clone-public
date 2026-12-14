@@ -3,19 +3,30 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/supabase_rpcs.dart';
+import '../../../core/services/logger_service.dart';
 import '../../../provider/auth_state_provider.dart';
 import '../../../provider/connectivity_check_provider.dart';
-import '../../../services/home/star_points_cache_service.dart';
+import '../../../provider/service_providers.dart';
+import '../../../provider/supabase_client_provider.dart';
+import '../../../shared/helpers/launch_url.dart';
 import '../../../shared/helpers/timezone_util.dart';
+import '../../../shared/widgets/auth_state_fab.dart';
+import '../../../shared/widgets/dialogs/app_dialog.dart';
 import '../../../shared/widgets/dialogs/offline_dialog.dart';
+import '../../../shared/widgets/dialogs/passkey_registration_prompt.dart';
 import '../../../shared/widgets/offline.dart';
-import '../../../shared/widgets/signup_signin_floating_acttion_button.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
+import '../map/main.dart';
 import 'widgets/mobileorder.dart';
 import 'widgets/navigation_bar.dart';
+import 'widgets/nearby_store_card.dart';
 import 'widgets/new_product.dart';
+import 'widgets/promo_banner_card.dart';
 import 'widgets/star_reward.dart';
 import 'widgets/time_limited_widget.dart';
 
@@ -31,11 +42,46 @@ class Home extends ConsumerStatefulWidget {
 }
 
 class _HomeState extends ConsumerState<Home> {
+  StreamSubscription<AuthState>? _signedInSubscription;
+
   @override
   void initState() {
     super.initState();
     // 非同期処理を別メソッドに移動し、initState内で呼び出す
     _initializeData();
+    _listenSignedIn();
+  }
+
+  /// ログインが成功したときだけ、パスキー登録を提案する
+  ///
+  /// 提案の起点は「ログインの成功」であって「ホーム画面を開いたこと」ではない。
+  /// 保存済みセッションでアプリを起動した場合は `initialSession` が届くだけで
+  /// `signedIn` は届かないため、起動のたびにダイアログが出ることはない。
+  /// 認証状態そのもの（`authStateProvider`）を起点にすると、トークン更新や
+  /// ユーザー情報の更新でも発火してしまうため、イベントの種類で絞る。
+  ///
+  /// ログイン手段（メールアドレス・パスワード / パスキー / 外部ブラウザを経由する
+  /// Google 認証）を問わず `signedIn` が発火する。このストリームは過去のイベントを
+  /// 再生するので、ログインの後にホーム画面が生成された場合も取りこぼさない。
+  /// 提案してよいかの判定（端末対応・断られた履歴・登録済みかどうか）と、
+  /// 同一起動での重複防止は呼び出し先が持つ。
+  void _listenSignedIn() {
+    final supabase = ref.read(supabaseClientProvider);
+    _signedInSubscription = supabase.auth.onAuthStateChange
+        .where((data) => data.event == AuthChangeEvent.signedIn && data.session != null)
+        .listen((_) {
+          // 画面遷移中に重ねてダイアログを出さないよう、描画の完了後に出す
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _promptPasskeyRegistration();
+          });
+        });
+  }
+
+  Future<void> _promptPasskeyRegistration() async {
+    if (!mounted) {
+      return;
+    }
+    await maybePromptPasskeyRegistration(context, ref);
   }
 
   // 非同期処理を行う別メソッド
@@ -51,12 +97,13 @@ class _HomeState extends ConsumerState<Home> {
   }
 
   Future<void> _getStarPoints() async {
-    final StarPointsCacheService starPointsCacheService = StarPointsCacheService();
+    final starPointsCacheService = ref.read(starPointsCacheServiceProvider);
     starPointsCacheService.refreshData(Rpcs.getTotalPointsWithExpirationFlagZero);
   }
 
   @override
   void dispose() {
+    _signedInSubscription?.cancel();
     super.dispose();
   }
 
@@ -163,6 +210,8 @@ class _MainContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // ネットワーク接続状況に応じた表示
     final nwConnectivity = ref.watch(connectivityCheckProvider);
+    // オフラインのときは、店舗の問い合わせが必ず失敗する「最寄り店舗」カードを出さない
+    final isOffline = nwConnectivity.value?.first == ConnectivityResult.none;
 
     return CustomScrollView(
       slivers: [
@@ -188,16 +237,46 @@ class _MainContent extends ConsumerWidget {
             const RepaintBoundary(child: TimeLimitedWidget()),
             const RepaintBoundary(child: HomeMobileOrderSection()),
             const RepaintBoundary(child: HomeNewProductSection()),
-            const RewardCard(
-              title: 'カスタマイズ無料チケット',
-              description: '期限: 2024年2月5日',
-              icon: Icons.local_cafe,
+            PromoBannerCard(
+              eyebrow: "WHAT'S NEW",
+              title: 'Online Store Lineup',
+              buttonLabel: 'もっと見る',
+              onPressed: () => _openExternalUrl(context, _onlineStoreUrl),
+              icon: Icons.shopping_bag_outlined,
+              backgroundColor: DesignTokens.colorSemanticBackgroundInverse,
+              foregroundColor: DesignTokens.colorSemanticTextOnInverse,
+              iconColor: DesignTokens.colorSemanticTextOnInverse,
             ),
-            const RewardCard(
-              title: 'ドリンク無料チケット',
-              description: '期限: 2024年2月10日',
-              icon: Icons.free_breakfast,
+            PromoBannerCard(
+              eyebrow: 'STARBUCKS EGIFT',
+              title: 'LINEやSNSで\n500円から贈れる\nドリンクチケット',
+              buttonLabel: 'eGiftを贈る',
+              onPressed: () => _openExternalUrl(context, _eGiftUrl),
+              icon: Icons.local_cafe_outlined,
+              backgroundColor: DesignTokens.colorBrandGreenLight,
+              foregroundColor: DesignTokens.colorSemanticTextPrimary,
+              iconColor: DesignTokens.colorSemanticActionPrimary,
             ),
+            PromoBannerCard(
+              eyebrow: 'DIGITAL STARBUCKS CARD GIFT',
+              title: 'メールやSNSで贈る\nデジタルタイプの\nスターバックス カード',
+              buttonLabel: 'Digital Cardを贈る',
+              onPressed: () => _openExternalUrl(context, _digitalCardGiftUrl),
+              icon: Icons.card_giftcard,
+              backgroundColor: DesignTokens.colorBrandStarbucksGreen,
+              foregroundColor: DesignTokens.colorSemanticTextOnInverse,
+              iconColor: DesignTokens.colorSemanticTextOnInverse,
+            ),
+            PromoBannerCard(
+              title: 'セキュリティ強化のため\n設定をお願いします',
+              buttonLabel: '設定する',
+              onPressed: () => _showTwoFactorMaintenanceDialog(context),
+              icon: Icons.lock_outline,
+              backgroundColor: DesignTokens.colorSemanticBackgroundCanvas,
+              foregroundColor: DesignTokens.colorSemanticTextPrimary,
+              iconColor: DesignTokens.colorSemanticActionPrimary,
+            ),
+            if (!isOffline) NearbyStoreCard(onOpenStores: () => context.go(Store.routeName)),
           ]),
         ),
       ],
@@ -205,25 +284,33 @@ class _MainContent extends ConsumerWidget {
   }
 }
 
-/// リワードカード
-class RewardCard extends StatelessWidget {
-  const RewardCard({super.key, required this.title, required this.description, required this.icon});
-  final String title;
-  final String description;
-  final IconData icon;
+// ホーム画面の案内カードから開く公式サイトの URL
+const _onlineStoreUrl = 'https://www.starbucks.co.jp/onlinestore/';
+const _eGiftUrl = 'https://gift.starbucks.co.jp/';
+const _digitalCardGiftUrl = 'https://www.starbucks.co.jp/dscgift/';
 
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-      child: ListTile(
-        leading: Icon(icon, color: Colors.green),
-        title: Text(title),
-        subtitle: Text(description),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-      ),
-    );
+/// 外部サイトを開く。開けなかったときは、画面で知らせる
+Future<void> _openExternalUrl(BuildContext context, String url) async {
+  LoggerService.info('ホームの案内カードから外部サイトを開く: $url');
+  try {
+    await launchURL(Uri.parse(url));
+  } catch (error) {
+    LoggerService.warn('外部サイトを開けませんでした: $url', error);
+    if (!context.mounted) {
+      return;
+    }
+    await showAppAlertDialog(context, title: 'ページを開けませんでした', message: '時間をおいてもう一度お試しください。');
   }
+}
+
+/// 2 段階認証の設定は準備中のため、メンテナンス中として知らせる
+Future<void> _showTwoFactorMaintenanceDialog(BuildContext context) {
+  LoggerService.info('ホームの 2 段階認証カードをタップ（メンテナンス中の案内を表示）');
+  return showAppAlertDialog(
+    context,
+    title: 'ただいまメンテナンス中です',
+    message: '2段階認証の設定は現在ご利用いただけません。しばらくしてからもう一度お試しください。',
+  );
 }
 
 ///固定表示

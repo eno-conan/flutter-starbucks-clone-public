@@ -3,24 +3,29 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/my_colors.dart';
-import '../../../constants/supabase_tables.dart';
 import '../../../core/models/postal_code.dart';
 import '../../../core/models/pre_signup_user.dart';
-import '../../../core/models/user_mail_settings.dart';
-import '../../../core/models/user_profile_details.dart';
+import '../../../core/models/signup_member_info.dart';
 import '../../../core/services/logger_service.dart';
+import '../../../provider/repository_providers.dart';
 import '../../../provider/selected_tab_provider.dart';
+import '../../../provider/service_providers.dart';
+import '../../../shared/widgets/dialogs/app_dialog.dart';
 import '../../../shared/widgets/dialogs/error_dialog.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
 import '../home/main.dart';
+import '../signin/login.dart';
 import 'signup_completion.dart';
 import 'signup_error.dart';
+import 'signup_failure.dart';
 
 final preSignupUserProvider = FutureProvider.family<PreSignupUser?, String>((ref, token) async {
   if (token.isEmpty) {
@@ -29,13 +34,8 @@ final preSignupUserProvider = FutureProvider.family<PreSignupUser?, String>((ref
 
   // トークン値を元に仮会員情報を取得
   try {
-    final SupabaseClient supabase = Supabase.instance.client;
-    final response = await supabase
-        .from(Tables.preSignupUsers)
-        .select()
-        .eq('token', token)
-        .maybeSingle();
-    return response != null ? PreSignupUser.fromJson(response) : null;
+    final preSignupRepository = ref.watch(preSignupRepositoryProvider);
+    return await preSignupRepository.getByToken(token);
   } catch (e) {
     if (kDebugMode) {
       LoggerService.warn('Error fetching pre-signup user: $e');
@@ -96,7 +96,7 @@ class SignUp extends ConsumerWidget {
               return Column(
                 children: [
                   _Header(),
-                  _Form(preSignupUser: userData),
+                  _Form(preSignupUser: userData, token: token),
                 ],
               );
             },
@@ -155,8 +155,9 @@ extension PasswordValidators on String {
 
 //　フォーム
 class _Form extends StatefulWidget {
-  const _Form({required this.preSignupUser});
+  const _Form({required this.preSignupUser, required this.token});
   final PreSignupUser preSignupUser;
+  final String token;
 
   @override
   State<_Form> createState() => _FormState();
@@ -293,7 +294,9 @@ class _FormState extends State<_Form> {
   }
 
   void _performFormValidation() {
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
 
     final password = _passwordController.text;
 
@@ -560,9 +563,6 @@ class _FormState extends State<_Form> {
                     fillColor: MyColors.greenText,
                     hoverColor: MyColors.greenText,
                     enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey)),
-                    focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: MyColors.greenText),
-                    ),
                     errorText: _passwordError,
                     errorStyle: TextStyle(color: Colors.red),
                     suffixIcon: GestureDetector(
@@ -571,7 +571,6 @@ class _FormState extends State<_Form> {
                     ),
                   ),
                   keyboardType: TextInputType.emailAddress,
-                  cursorColor: MyColors.greenText,
                   onChanged: (value) {
                     _validatePassword();
                   },
@@ -691,11 +690,7 @@ class _FormState extends State<_Form> {
                               enabledBorder: UnderlineInputBorder(
                                 borderSide: BorderSide(color: Colors.grey),
                               ),
-                              focusedBorder: UnderlineInputBorder(
-                                borderSide: BorderSide(color: MyColors.greenText),
-                              ),
                             ),
-                            cursorColor: MyColors.greenText,
                             // キーボード表示時のスクロール対応のために追加
                             onTap: () {},
                           ),
@@ -714,11 +709,7 @@ class _FormState extends State<_Form> {
                               enabledBorder: UnderlineInputBorder(
                                 borderSide: BorderSide(color: Colors.grey),
                               ),
-                              focusedBorder: UnderlineInputBorder(
-                                borderSide: BorderSide(color: MyColors.greenText),
-                              ),
                             ),
-                            cursorColor: MyColors.greenText,
                           ),
                         ],
                       ),
@@ -740,11 +731,7 @@ class _FormState extends State<_Form> {
                               enabledBorder: UnderlineInputBorder(
                                 borderSide: BorderSide(color: Colors.grey),
                               ),
-                              focusedBorder: UnderlineInputBorder(
-                                borderSide: BorderSide(color: MyColors.greenText),
-                              ),
                             ),
-                            cursorColor: MyColors.greenText,
                             // キーボード表示時のスクロール対応のために追加
                             onTap: () {},
                           ),
@@ -763,11 +750,7 @@ class _FormState extends State<_Form> {
                               enabledBorder: UnderlineInputBorder(
                                 borderSide: BorderSide(color: Colors.grey),
                               ),
-                              focusedBorder: UnderlineInputBorder(
-                                borderSide: BorderSide(color: MyColors.greenText),
-                              ),
                             ),
-                            cursorColor: MyColors.greenText,
                           ),
                         ],
                       ),
@@ -835,15 +818,12 @@ class _FormState extends State<_Form> {
                         controller: _phone1Controller,
                         focusNode: _phone1Focus,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         maxLength: 4,
-                        cursorColor: MyColors.greenText,
                         decoration: InputDecoration(
                           counterText: '',
                           enabledBorder: UnderlineInputBorder(
                             borderSide: BorderSide(color: Colors.grey),
-                          ),
-                          focusedBorder: UnderlineInputBorder(
-                            borderSide: BorderSide(color: MyColors.greenText),
                           ),
                         ),
                       ),
@@ -854,15 +834,12 @@ class _FormState extends State<_Form> {
                         controller: _phone2Controller,
                         focusNode: _phone2Focus,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         maxLength: 4,
-                        cursorColor: MyColors.greenText,
                         decoration: InputDecoration(
                           counterText: '',
                           enabledBorder: UnderlineInputBorder(
                             borderSide: BorderSide(color: Colors.grey),
-                          ),
-                          focusedBorder: UnderlineInputBorder(
-                            borderSide: BorderSide(color: MyColors.greenText),
                           ),
                         ),
                       ),
@@ -873,15 +850,12 @@ class _FormState extends State<_Form> {
                         controller: _phone3Controller,
                         focusNode: _phone3Focus,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         maxLength: 4,
-                        cursorColor: MyColors.greenText,
                         decoration: InputDecoration(
                           counterText: '',
                           enabledBorder: UnderlineInputBorder(
                             borderSide: BorderSide(color: Colors.grey),
-                          ),
-                          focusedBorder: UnderlineInputBorder(
-                            borderSide: BorderSide(color: MyColors.greenText),
                           ),
                         ),
                       ),
@@ -907,11 +881,7 @@ class _FormState extends State<_Form> {
                               enabledBorder: UnderlineInputBorder(
                                 borderSide: BorderSide(color: Colors.grey),
                               ),
-                              focusedBorder: UnderlineInputBorder(
-                                borderSide: BorderSide(color: MyColors.greenText),
-                              ),
                             ),
-                            cursorColor: MyColors.greenText,
                           ),
                         ],
                       ),
@@ -929,11 +899,7 @@ class _FormState extends State<_Form> {
                         enabledBorder: UnderlineInputBorder(
                           borderSide: BorderSide(color: Colors.grey),
                         ),
-                        focusedBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(color: MyColors.greenText),
-                        ),
                       ),
-                      cursorColor: MyColors.greenText,
                       // キーボード表示時のスクロール対応のために追加
                       onTap: () {},
                     ),
@@ -950,11 +916,7 @@ class _FormState extends State<_Form> {
                         enabledBorder: UnderlineInputBorder(
                           borderSide: BorderSide(color: Colors.grey),
                         ),
-                        focusedBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(color: MyColors.greenText),
-                        ),
                       ),
-                      cursorColor: MyColors.greenText,
                       // キーボード表示時のスクロール対応のために追加
                       onTap: () {},
                     ),
@@ -971,11 +933,7 @@ class _FormState extends State<_Form> {
                         enabledBorder: UnderlineInputBorder(
                           borderSide: BorderSide(color: Colors.grey),
                         ),
-                        focusedBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(color: MyColors.greenText),
-                        ),
                       ),
-                      cursorColor: MyColors.greenText,
                       // キーボード表示時のスクロール対応のために追加
                       onTap: () {},
                     ),
@@ -986,6 +944,7 @@ class _FormState extends State<_Form> {
                 _ButtonFinishSignUp(
                   isFormValid: _isFormValid,
                   preSignupUser: widget.preSignupUser,
+                  token: widget.token,
                   password: _passwordController.text,
                   lastName: _lastNameController.text,
                   firstName: _firstNameController.text,
@@ -1017,10 +976,11 @@ class _FormState extends State<_Form> {
 }
 
 //登録ボタン
-class _ButtonFinishSignUp extends StatelessWidget {
+class _ButtonFinishSignUp extends ConsumerWidget {
   const _ButtonFinishSignUp({
     required this.isFormValid,
     required this.preSignupUser,
+    required this.token,
     required this.password,
     required this.lastName,
     required this.firstName,
@@ -1044,6 +1004,7 @@ class _ButtonFinishSignUp extends StatelessWidget {
   });
   final bool isFormValid;
   final PreSignupUser preSignupUser;
+  final String token;
   final String password;
   final String lastName;
   final String firstName;
@@ -1065,103 +1026,116 @@ class _ButtonFinishSignUp extends StatelessWidget {
   final bool isLatestProductInfo;
   final bool isApplyHtml;
 
+  /// 画面の入力値を、サーバーに渡す会員情報にまとめる
+  SignupMemberInfo _memberInfo() {
+    // 生年月日をYYYY-MM-DD形式（DBのdate型）に変換
+    final String birthday =
+        '$selectedYear-${selectedMonth.toString().padLeft(2, '0')}-${selectedDay.toString().padLeft(2, '0')}';
+
+    // 性別を数値に変換（未選択=0, 男性=1, 女性=2, その他=3）
+    final int genderValue = switch (selectedGender) {
+      '男性' => 1,
+      '女性' => 2,
+      'その他' => 3,
+      _ => 0,
+    };
+
+    return SignupMemberInfo(
+      birthday: birthday,
+      sex: genderValue,
+      teleNum: '$phone1$phone2$phone3',
+      postalCode: postalCode,
+      prefectureId: int.tryParse(prefectureId) ?? 0,
+      address1: city.isEmpty ? null : city,
+      address2: blockNumber.isEmpty ? null : blockNumber,
+      isSendRelatedRewards: isRelatedInfo,
+      isSendAdvanceProductAnnounce: isLatestProductInfo,
+      isHtmlMail: isApplyHtml,
+    );
+  }
+
+  /// 本登録の失敗を利用者に伝える。ローディングは呼び出し側で閉じておく
+  void _showSignupFailure(BuildContext context, SignupFailure failure) {
+    if (failure == SignupFailure.invalidToken) {
+      // 無効・期限切れ・使用済みは区別できない。次の行動を案内する専用の画面へ
+      context.go(SignUpError.routeName);
+      return;
+    }
+    showErrorDialog(context, failure.message ?? '');
+  }
+
+  Future<void> _submit(BuildContext context, WidgetRef ref) async {
+    // showDialog と同じルート Navigator を、ダイアログを出す前に取っておく。
+    // await の間に画面が破棄されて context が使えなくなっても、ローディングを必ず閉じるため。
+    final NavigatorState rootNavigator = Navigator.of(context, rootNavigator: true);
+
+    // 処理開始に合わせて、ダイアログを表示
+    showLoadingDialog(context);
+
+    // ① アカウント作成と会員情報の保存。仮登録トークンの検証もサーバーが行う
+    // （クライアントから Supabase Auth の signUp は直接呼ばない。Issue #1145）。
+    // 保存に失敗したときは、サーバーがアカウントを取り消し、トークンを残す（Issue #1096）。
+    try {
+      final bool memberSaved = await ref
+          .read(preSignupRepositoryProvider)
+          .completeSignup(token, password, memberInfo: _memberInfo());
+      if (!memberSaved) {
+        // サーバー（completeSignup）が会員情報に未対応の古い版のとき。デプロイ順の誤りを疑う
+        LoggerService.warn('会員情報がサーバーで保存されませんでした');
+      }
+    } catch (e) {
+      final SignupFailure failure = SignupFailure.fromError(e);
+      // 例外の本文（入力値を含みうる）は出さず、種類と status だけ記録する
+      LoggerService.warn(
+        '会員登録に失敗しました: ${failure.name} '
+        '(${e is FunctionException ? 'status=${e.status}' : e.runtimeType})',
+      );
+      rootNavigator.pop();
+      if (!context.mounted) {
+        return;
+      }
+      _showSignupFailure(context, failure);
+      return;
+    }
+
+    // ② 作成したアカウントでログインする
+    try {
+      await ref.read(authServiceProvider).signInWithEmailAndPassword(preSignupUser.email, password);
+    } catch (e) {
+      LoggerService.warn('会員登録後のログインに失敗しました: ${e.runtimeType}');
+      rootNavigator.pop();
+      if (!context.mounted) {
+        return;
+      }
+      await showAppAlertDialog(
+        context,
+        title: 'ログインできませんでした',
+        message: '会員登録は完了しています。ログイン画面から、登録したメールアドレスとパスワードでログインしてください。',
+      );
+      if (!context.mounted) {
+        return;
+      }
+      context.go(LoginPage.routeName);
+      return;
+    }
+
+    // 登録完了画面へ
+    rootNavigator.pop();
+    if (!context.mounted) {
+      return;
+    }
+    context.go(SignUpCompletion.routeName);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Center(
       child: FilledButton(
-        onPressed: isFormValid
-            ? () async {
-                // 処理開始に合わせて、ダイアログを表示
-                showLoadingDialog(context);
-
-                final SupabaseClient supabase = Supabase.instance.client;
-
-                // Supabase認証でユーザーを登録
-                final AuthResponse res = await supabase.auth.signUp(
-                  email: preSignupUser.email,
-                  password: password,
-                );
-
-                if (res.user?.id != null) {
-                  // ユーザ情報の詳細をテーブルに登録
-                  final String userId = res.user!.id;
-                  if (userId.isEmpty) {
-                    // ignore: use_build_context_synchronously
-                    showErrorDialog(context, 'SignUp後、ユーザーIDを取得できず。。。');
-                  }
-
-                  // 生年月日をYYYYMMDD形式に変換
-                  final String birthday =
-                      '$selectedYear${selectedMonth.toString().padLeft(2, '0')}${selectedDay.toString().padLeft(2, '0')}';
-
-                  // 性別を数値に変換（未選択=0, 男性=1, 女性=2, その他=3）
-                  int genderValue = 0;
-                  switch (selectedGender) {
-                    case '男性':
-                      genderValue = 1;
-                    case '女性':
-                      genderValue = 2;
-                    case 'その他':
-                      genderValue = 3;
-                    default:
-                      genderValue = 0;
-                  }
-
-                  // 電話番号を結合
-                  final String phoneNumber = '$phone1$phone2$phone3';
-
-                  // 都道府県IDを数値に変換
-                  final int prefectureIdInt = int.tryParse(prefectureId) ?? 0;
-
-                  // UserProfileDetailsオブジェクトを作成
-                  try {
-                    final UserProfileDetails userProfileDetails = UserProfileDetails(
-                      userId: userId,
-                      birthday: birthday,
-                      sex: genderValue,
-                      teleNum: phoneNumber,
-                      postalCode: postalCode,
-                      prefectureId: prefectureIdInt,
-                      address1: city.isEmpty ? null : city,
-                      address2: blockNumber.isEmpty ? null : blockNumber,
-                    );
-
-                    // user_profile_detailsテーブルにデータを挿入
-                    await supabase
-                        .from(Tables.userProfileDetails)
-                        .insert(userProfileDetails.toJson());
-                  } catch (e) {
-                    // ignore: use_build_context_synchronously
-                    showErrorDialog(context, 'ユーザープロフィールの登録に失敗しました: $e');
-                  }
-
-                  try {
-                    final mailSettings = UserMailSettings(
-                      userId: userId,
-                      isSendRelatedRewards: isRelatedInfo, // 1: 送信する, 0: 送信しない
-                      isSendAdvanceProductAnnounce: isLatestProductInfo, // 1: 送信する, 0: 送信しない
-                      isHtmlMail: isApplyHtml, // 1: HTMLメール, 0: テキストメール
-                    );
-
-                    // user_mail_settingsテーブルにデータを挿入
-                    await supabase.from(Tables.userMailSettings).insert(mailSettings.toJson());
-                  } catch (e) {
-                    // ignore: use_build_context_synchronously
-                    showErrorDialog(context, 'ユーザーメール設定の登録に失敗しました: $e');
-                  }
-
-                  // 登録完了画面へ
-                  // ignore: use_build_context_synchronously
-                  context.go(SignUpCompletion.routeName);
-                } else {
-                  // ignore: use_build_context_synchronously
-                  showErrorDialog(context, 'ユーザーIDが見つからず。。。');
-                  return;
-                }
-              }
-            : null,
+        onPressed: isFormValid ? () => _submit(context, ref) : null,
         style: FilledButton.styleFrom(
-          backgroundColor: isFormValid ? MyColors.greenButton : Color(0xFF999999),
+          backgroundColor: isFormValid
+              ? MyColors.greenButton
+              : DesignTokens.colorSemanticTextDisabled,
           minimumSize: const Size(0, 60),
           padding: const EdgeInsets.symmetric(horizontal: 25),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),

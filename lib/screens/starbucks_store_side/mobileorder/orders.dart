@@ -1,189 +1,193 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../app/menu.dart';
+import '../../../app/launcher.dart';
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/my_colors.dart';
-import '../../../constants/supabase_rpcs.dart';
-import '../../../constants/supabase_tables.dart';
-import '../../../services/auth_service.dart';
+import '../../../constants/route_paths.dart';
+import '../../../core/models/store_order.dart';
+import '../../../core/services/logger_service.dart';
+import '../../../provider/auth_state_provider.dart';
+import '../../../provider/repository_providers.dart';
+import '../../../provider/service_providers.dart';
+import '../../../provider/store_account_provider.dart';
+import '../../../provider/store_admin_provider.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
-import '../model/store_order.dart';
+import '../../starbucks_user_side/signin/login.dart';
+import '../setting/main.dart';
+import 'order_detail.dart';
+import 'widgets/order_status_badge.dart';
 
 //　店舗側のオーダー一覧
-class StoreSideOrderList extends StatefulWidget {
+class StoreSideOrderList extends ConsumerStatefulWidget {
   const StoreSideOrderList({super.key});
 
-  static String routeName = '/starbucks_store_side_home';
+  static String routeName = RoutePaths.storeSideOrderList;
 
   @override
-  State<StoreSideOrderList> createState() => _StoreSideOrderListState();
+  ConsumerState<StoreSideOrderList> createState() => _StoreSideOrderListState();
 }
 
-class _StoreSideOrderListState extends State<StoreSideOrderList> {
+class _StoreSideOrderListState extends ConsumerState<StoreSideOrderList> {
   bool isLoading = true;
   List<StoreOrder> orderList = [];
-  Set<String> completedOrderIdList = {}; // Set使用でO(1)検索に最適化
-  AuthService authService = AuthService();
+
+  /// ログイン中のユーザー ID。未ログインは null。
+  String? _userId;
+
+  /// ログイン中のユーザーが店舗アカウント（`store_profiles` に紐づく）か。
+  /// 店舗アカウントでないと、注文は取得せず、利用できない旨を出す。
+  bool _isStoreAccount = true;
+
+  /// ログイン中のユーザーが管理者か。管理者は `store_profiles` を持たず、注文は取得しない。
+  bool _isAdmin = false;
+
+  bool _isInitialized = false;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // initState では ref を使えないため、最初の 1 回だけここで行う
+    if (!_isInitialized) {
+      _isInitialized = true;
+      _userId = ref.read(authServiceProvider).checkUserLoginStatus();
+      _isAdmin = ref.read(isStoreAdminProvider);
+      _loadData();
+    }
+  }
+
+  /// 認証状態が変わったとき（ログイン画面からの復帰・ログアウト）に、表示を最新にする。
+  ///
+  /// ログイン画面は context.go で戻るため、この画面は作り直されない。
+  /// ユーザー ID が変わったときだけ反映し、トークン更新などの同じ状態では何もしない。
+  void _onAuthStateChanged(AsyncValue<User?>? previous, AsyncValue<User?> next) {
+    if (!next.hasValue) {
+      return;
+    }
+    final userId = next.value?.id;
+    if (userId == _userId) {
+      return;
+    }
+    setState(() {
+      _userId = userId;
+      isLoading = true;
+    });
     _loadData();
   }
 
   Future<void> _loadData() async {
+    final userId = _userId;
+    if (userId == null) {
+      setState(() {
+        orderList = [];
+        _isStoreAccount = true;
+        isLoading = false;
+      });
+      return;
+    }
+    // 認証状態の最初の値が届く前は、管理者かどうか分からない。届いてから判定する
+    // （先に店舗の問い合わせをすると、管理者でも注文の取得が走ってしまう）
+    await _waitForAuthState();
+    if (!mounted || _userId != userId) {
+      return;
+    }
+    _isAdmin = ref.read(isStoreAdminProvider);
+    if (_isAdmin) {
+      // 管理者は店舗の注文を見ない。店舗かどうかの問い合わせも、注文の取得もしない
+      setState(() {
+        orderList = [];
+        isLoading = false;
+      });
+      return;
+    }
     try {
-      final SupabaseClient supabase = Supabase.instance.client;
-      final String? userData = await authService.retrieveLoginUser();
-      if (userData != null) {
-        // 特定のユーザーIDに基づいてデータを取得
-        final List<dynamic> response = await supabase.rpc(
-          Rpcs.getStoreOrders,
-          params: {'p_user_id': '0011c0f3-e1a9-4149-bad4-d8320f5772a8'},
-        );
-
-        final orders = StoreOrder.fromJsonList(response);
-        // debugPrint(orders);
-
-        setState(() {
-          orderList = orders;
-        });
+      final isStoreAccount = await ref.read(isStoreAccountProvider(userId).future);
+      final orders = isStoreAccount
+          ? await ref.read(storeOrderRepositoryProvider).getStoreOrders(userId)
+          : <StoreOrder>[];
+      // 待っている間にユーザーが変わった（ログアウトなど）ときは、古い結果を反映しない
+      if (!mounted || _userId != userId) {
+        return;
       }
       setState(() {
+        orderList = orders;
+        _isStoreAccount = isStoreAccount;
         isLoading = false;
       });
     } catch (e) {
+      LoggerService.warn('店舗側の注文一覧の取得に失敗しました', e);
+      if (!mounted || _userId != userId) {
+        return;
+      }
       setState(() {
         isLoading = false;
       });
-      debugPrint('Error fetching store orders: $e');
     }
   }
 
-  // 画面遷移時に、データベースから取得した注文情報を渡す
-  Future<void> _updateProvidedStatusFromReadyToCompleted() async {}
-
-  void _toggleOrderCompletion(String orderId) {
-    setState(() {
-      final orderIndex = orderList.indexWhere((order) => order.orderId == orderId);
-      if (orderIndex != -1) {
-        // 注文のisCompleted状態を切り替える
-        orderList[orderIndex].isCompleted = !orderList[orderIndex].isCompleted;
-
-        // completedOrderIdListを更新（Set使用で重複チェック不要）
-        if (orderList[orderIndex].isCompleted) {
-          completedOrderIdList.add(orderId);
-        } else {
-          completedOrderIdList.remove(orderId);
-        }
-      }
-    });
+  /// 認証状態の最初の値を待つ。すでに届いていれば、すぐ戻る。
+  Future<void> _waitForAuthState() async {
+    if (!ref.read(authStateProvider).isLoading) {
+      return;
+    }
+    try {
+      await ref.read(authStateProvider.future);
+    } catch (e) {
+      LoggerService.warn('認証状態の取得に失敗しました', e);
+    }
   }
 
-  ///提供状態を更新（0(準備中)→1(提供準備完了)へ）
-  Future<void> updateOrderStatus(String orderId) async {
-    final SupabaseClient supabase = Supabase.instance.client;
-    // データ更新操作
-    // final updateRes =
-    await supabase
-        .from(Tables.orders)
-        .update({'provided_status': '1'})
-        .eq('order_id', orderId)
-        .select();
-    // debugPrint(updateRes);
-  }
-
-  // ユーザーに注文準備完了を通知するモーダルを表示
-  void _notifyUserOrderReadyModal(BuildContext context, StoreOrder order) {
-    showDialog<void>(
-      context: context,
-      barrierColor: Colors.black54,
-      builder: (BuildContext context) {
-        return Dialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16), // デフォルト:40
-          child: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-            padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 30),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: .start,
-              children: [
-                const MyCustomText(text: '提供準備完了', fontSize: 28, fontWeight: FontWeight.bold),
-                const SizedBox(height: 10),
-                MyCustomText(text: order.pickupNumber, fontSize: 20, fontWeight: FontWeight.bold),
-                const SizedBox(height: 10),
-                const MyCustomText(text: '上記受付番号の注文の提供準備が完了しましたか？', fontSize: 14, softwrap: true),
-                const SizedBox(height: 20),
-                Row(
-                  spacing: 15,
-                  mainAxisAlignment: .end,
-                  children: [
-                    OutlinedButton(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: MyColors.greenButton,
-                        side: BorderSide(color: MyColors.greenButton, width: 0.8),
-                        padding: EdgeInsets.symmetric(horizontal: 25),
-                        minimumSize: Size(0, 50),
-                        splashFactory: InkSplash.splashFactory,
-                      ),
-                      child: const MyCustomText(text: 'キャンセル', textColor: MyColors.greenButton),
-                    ),
-                    FilledButton(
-                      onPressed: () async {
-                        // 通知処理のためのデータ更新を実行
-                        try {
-                          await updateOrderStatus(order.orderId);
-                          // データ最新化
-                          await _loadData();
-                          if (context.mounted) {
-                            Navigator.of(context).pop();
-                          }
-                        } catch (error) {
-                          debugPrint('オーダーステータス更新でエラーが発生: $error');
-                        }
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: MyColors.greenButton,
-                        padding: const EdgeInsets.symmetric(horizontal: 30),
-                        minimumSize: const Size(0, 50),
-                      ),
-                      child: const MyCustomText(text: 'OK', textColor: Colors.white),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  @override
-  void dispose() {
-    // 提供完了状態にした注文について、データベースに反映を行う
-    _updateProvidedStatusFromReadyToCompleted();
-    super.dispose();
+  /// 注文の詳細を開く。更新して戻ってきたとき（true）は、一覧を再取得する。
+  Future<void> _openDetail(StoreOrder order) async {
+    final updated = await context.push<bool>(StoreSideOrderDetail.routeName, extra: order);
+    if ((updated ?? false) && mounted) {
+      await _loadData();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    // ログイン画面からの復帰・ログアウト・セッション切れに、表示を合わせる
+    ref.listen(authStateProvider, _onAuthStateChanged);
+    // 認証状態が届くのが遅れても、管理者なら注文を消して案内に切り替える
+    ref.listen(isStoreAdminProvider, (previous, next) {
+      if (next == _isAdmin) {
+        return;
+      }
+      setState(() {
+        _isAdmin = next;
+        isLoading = true;
+      });
+      _loadData();
+    });
+
     return PopScope(
       canPop: false,
       onPopInvoked: (didPop) {
         if (didPop) {
           return;
         }
-        // アプリのHome画面に戻る
-        context.go(MenuPage.routeName);
+        // ランチャー画面に戻る。ログイン済みの一般ユーザーも、ホームへ進めず留める
+        context.go(LauncherPage.routeName, extra: {LauncherPage.stayOnLauncherExtraKey: true});
       },
       child: Scaffold(
+        appBar: AppBar(
+          scrolledUnderElevation: 0, //背景色が灰色になるのを防ぐオプション
+          backgroundColor: Colors.transparent,
+          automaticallyImplyLeading: false,
+          actions: [
+            // 設定（ログアウト）は、ログイン中だけ出す。利用者側の歯車と同じ位置・アイコン
+            if (_userId != null)
+              IconButton(
+                icon: const Icon(Icons.settings_outlined),
+                tooltip: '設定',
+                onPressed: () => context.push(StoreSideSetting.routeName),
+              ),
+          ],
+        ),
         body: SafeArea(
           child: Center(
             child: isLoading
@@ -208,187 +212,156 @@ class _StoreSideOrderListState extends State<StoreSideOrderList> {
             fontSize: 20,
           ),
           const SizedBox(height: 5),
-          ButtonLogin(onAuthStatusChanged: _loadData),
+          if (_userId == null) const ButtonLogin(),
           const SizedBox(height: 10),
           if (orderList.isNotEmpty)
             Expanded(
-              child: CustomScrollView(
-                slivers: [
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final order = orderList[index];
-                      return Card(
-                        // color: order.isCompleted ? Colors.black38 : Colors.white,
-                        color: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          side: BorderSide(
-                            color: MyColors.greenButton, // ボーダーの色
-                          ),
-                          borderRadius: BorderRadius.circular(10.0), // 角の丸み
-                        ),
-                        margin: const EdgeInsets.symmetric(vertical: 5),
-                        child: SizedBox(
-                          height: 250,
-                          child: InkWell(
-                            onTap: () {
-                              // 詳細確認画面へ
-                            },
-                            child: Column(
-                              crossAxisAlignment: .start,
-                              children: [
-                                Padding(
-                                  padding: const .all(16.0),
-                                  child: Column(
-                                    crossAxisAlignment: .start,
-                                    children: [
-                                      // 店舗/モバイル、#NNNか受取番号を表示（あとUberとかもあるのか）
-                                      const MyCustomText(text: '受取番号', fontSize: 20),
-                                      MyCustomText(text: order.pickupNumber, fontSize: 30),
-                                      const SizedBox(height: 15),
-                                      // 注文の商品数
-                                      const MyCustomText(text: '注文商品数', fontSize: 20),
-                                      MyCustomText(text: '${order.totalItemCount} 点', fontSize: 30),
-                                      const SizedBox(height: 15),
-                                      Row(
-                                        mainAxisAlignment: .end,
-                                        children: [
-                                          if (order.providedStatus == '0')
-                                            FilledButton(
-                                              onPressed: () {
-                                                // 通知処理
-                                                _notifyUserOrderReadyModal(context, order);
-                                              },
-                                              style: FilledButton.styleFrom(
-                                                backgroundColor: MyColors.greenButton,
-                                                padding: const EdgeInsets.symmetric(horizontal: 20),
-                                                minimumSize: const Size(0, 50),
-                                              ),
-                                              child: const MyCustomText(
-                                                text: 'Ready',
-                                                fontSize: 16.0,
-                                                fontWeight: FontWeight.w500,
-                                                textColor: Colors.white,
-                                              ),
-                                            )
-                                          else
-                                            FilledButton(
-                                              onPressed: () {
-                                                _toggleOrderCompletion(order.orderId);
-                                              },
-                                              style: FilledButton.styleFrom(
-                                                backgroundColor: order.isCompleted
-                                                    ? MyColors.greyText
-                                                    : MyColors.greenButton,
-                                                padding: const EdgeInsets.symmetric(horizontal: 20),
-                                                minimumSize: const Size(0, 50),
-                                              ),
-                                              child: MyCustomText(
-                                                text: order.isCompleted ? 'Completed' : 'Recieved',
-                                                fontSize: 16.0,
-                                                fontWeight: FontWeight.w500,
-                                                textColor: Colors.white,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }, childCount: orderList.length),
-                  ),
-                ],
+              child: ListView.builder(
+                itemCount: orderList.length,
+                itemBuilder: (context, index) =>
+                    _OrderCard(order: orderList[index], onTap: () => _openDetail(orderList[index])),
               ),
             )
+          else if (_userId == null)
+            const _StatusMessage(text: 'ログインは済んでいますか？')
+          else if (_isAdmin)
+            const _StatusMessage(text: '管理者アカウントです。右上の設定から店舗アカウントを追加できます')
+          else if (!_isStoreAccount)
+            const _StatusMessage(
+              text: 'このアカウントは店舗側では利用できません',
+              detail: '店舗のアカウントでログインしてください。右上の設定からログアウトできます。',
+            )
           else
-            Column(
-              children: const [
-                SizedBox(height: 30),
-                MyCustomText(
-                  text: 'ログインは済んでいますか？',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w500,
-                  textColor: Colors.black,
-                ),
-              ],
-            ),
+            const _StatusMessage(text: '現在、注文はありません'),
         ],
       ),
     );
   }
 }
 
-class ButtonLogin extends StatefulWidget {
-  const ButtonLogin({super.key, required this.onAuthStatusChanged});
-  final void Function() onAuthStatusChanged;
+// 注文一覧の1件分のカード。押すと詳細へ進む
+class _OrderCard extends StatelessWidget {
+  const _OrderCard({required this.order, required this.onTap});
+
+  final StoreOrder order;
+  final VoidCallback onTap;
+
+  /// 今日の注文は時刻だけ、今日でなければ日付（M/d）も付ける
+  String get _orderTimeText {
+    final now = DateTime.now();
+    final createdAt = order.createdAt;
+    final isToday =
+        createdAt.year == now.year && createdAt.month == now.month && createdAt.day == now.day;
+    return DateFormat(isToday ? 'HH:mm' : 'M/d HH:mm').format(createdAt);
+  }
 
   @override
-  State<ButtonLogin> createState() => _ButtonLoginState();
+  Widget build(BuildContext context) {
+    return Card(
+      color: DesignTokens.colorSemanticBackgroundSurface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: MyColors.greenButton),
+        borderRadius: BorderRadius.circular(10.0),
+      ),
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10.0),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const MyCustomText(text: '受取番号', fontSize: 14),
+                    MyCustomText(text: order.pickupNumber, fontSize: 30),
+                    const SizedBox(height: 8),
+                    MyCustomText(
+                      text: '注文時刻 $_orderTimeText',
+                      fontSize: 14,
+                      textColor: DesignTokens.colorSemanticTextSecondary,
+                    ),
+                    MyCustomText(text: '${order.totalItemCount} 点', fontSize: 16),
+                  ],
+                ),
+              ),
+              OrderStatusBadge(status: order.providedStatus),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _ButtonLoginState extends State<ButtonLogin> {
-  final AuthService authService = AuthService();
-  String? userEmail;
-
-  @override
-  void initState() {
-    super.initState();
-    _checkLoginStatus();
-  }
-
-  Future<void> _checkLoginStatus() async {
-    final String? userData = await authService.retrieveLoginUser();
-    setState(() {
-      userEmail = userData;
-    });
-  }
-
-  Future<void> _handleAuth() async {
-    try {
-      if (userEmail != null) {
-        await authService.signOutWithEmailAndPassword();
-        setState(() {
-          userEmail = null;
-        });
-        widget.onAuthStatusChanged(); // Call the callback after sign out
-      } else {
-        await authService.signInWithEmailAndPassword('0011@gmail.com', '0011');
-        setState(() {
-          userEmail = '0011@gmail.com';
-        });
-        widget.onAuthStatusChanged(); // Call the callback after sign in
-      }
-    } on PlatformException catch (e) {
-      debugPrint('認証処理に失敗しました: ${e.message}');
-    }
-  }
+// 注文一覧の状態（未ログイン・利用不可・注文なし）を伝えるメッセージ
+class _StatusMessage extends StatelessWidget {
+  const _StatusMessage({required this.text, this.detail});
+  final String text;
+  final String? detail;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        if (userEmail != null)
-          Padding(padding: const EdgeInsets.only(bottom: 10.0), child: Text('ログイン中: $userEmail')),
-        FilledButton(
-          onPressed: _handleAuth,
-          style: FilledButton.styleFrom(
-            backgroundColor: MyColors.greenButton,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            minimumSize: const Size(0, 50),
-          ),
-          child: MyCustomText(
-            text: userEmail != null ? 'ログアウト' : 'ログイン',
-            fontSize: 16.0,
-            fontWeight: FontWeight.w500,
-            textColor: Colors.white,
-          ),
+        const SizedBox(height: 30),
+        MyCustomText(
+          text: text,
+          fontSize: 20,
+          fontWeight: FontWeight.w500,
+          textColor: Colors.black,
+          softwrap: true,
         ),
+        if (detail != null) ...[
+          const SizedBox(height: 10),
+          MyCustomText(
+            text: detail!,
+            fontSize: 14,
+            textColor: DesignTokens.colorSemanticTextSecondary,
+            softwrap: true,
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// 未ログインのときに出す「ログイン」ボタン。ログイン画面へ進む。
+///
+/// 固定のアカウントでは入らず、ログイン画面で本人が認証する（店舗側では Google は出さない）。
+/// ログインに成功すると、ログイン画面が context.go で店舗側の注文一覧へ戻す。
+/// 戻っても、下にあった注文一覧は作り直されないため、表示の更新は、注文一覧が
+/// 認証状態の変化（ref.listen）に追従して行う。
+class ButtonLogin extends StatelessWidget {
+  const ButtonLogin({super.key});
+
+  /// ログイン画面のパス。ログイン後に、店舗側の注文一覧へ戻す。
+  ///
+  /// ランチャー画面の「店舗」アイコン（未ログイン）も、同じ行き先を使う（注文一覧を挟まずに進むため）。
+  static final String loginLocation = Uri(
+    path: LoginPage.routeName,
+    queryParameters: {LoginPage.redirectQueryKey: StoreSideOrderList.routeName},
+  ).toString();
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton(
+      onPressed: () => context.push<void>(loginLocation),
+      style: FilledButton.styleFrom(
+        backgroundColor: MyColors.greenButton,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        minimumSize: const Size(0, 50),
+      ),
+      child: const MyCustomText(
+        text: 'ログイン',
+        fontSize: 16.0,
+        fontWeight: FontWeight.w500,
+        textColor: Colors.white,
+      ),
     );
   }
 }

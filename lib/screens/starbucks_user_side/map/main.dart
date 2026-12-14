@@ -1,4 +1,3 @@
-// ignore_for_file: use_setters_to_change_properties, library_private_types_in_public_api
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -7,11 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/services/logger_service.dart';
 import '../../../provider/location_state_provider.dart';
+import '../../../provider/responsive_dimensions_provider.dart';
 import '../../../provider/selected_tab_provider.dart';
 import '../../../shared/widgets/headers/fixed_header.dart';
 import 'bubble.dart';
@@ -39,9 +39,10 @@ class _StoreState extends ConsumerState<Store> {
 
   @override
   Widget build(BuildContext context) {
-    // navigationShellから現在のタブインデックスを取得
-    final navigationShell = StatefulNavigationShell.of(context);
-    final isVisible = navigationShell.currentIndex == 2; // Storeタブのインデックスは2
+    // 他タブへ切り替わると、go_router が非表示のブランチを TickerMode で無効にする。
+    // TickerMode.of は変化を購読するため、タブ切替で再ビルドされる。
+    // （StatefulNavigationShell.of は購読しないため、切替が伝わらず位置情報が残っていた）
+    final isVisible = TickerMode.of(context);
 
     return PopScope(
       canPop: false,
@@ -151,7 +152,7 @@ class _MapScreenState extends ConsumerState<_MapScreen> with AutomaticKeepAliveC
               onTap: () {
                 _customInfoWindowController.addInfoWindow!(
                   _CustomInfoWindowContent(storeName: store['name'] as String),
-                  LatLng((store['lat'] as double) - 0.004, store['lng'] as double),
+                  LatLng(store['lat'] as double, store['lng'] as double),
                 );
               },
             ),
@@ -203,10 +204,14 @@ class _MapScreenState extends ConsumerState<_MapScreen> with AutomaticKeepAliveC
           onCameraMove: (position) {
             _customInfoWindowController.onCameraMove!();
           },
+          onCameraIdle: () {
+            _customInfoWindowController.onCameraMove?.call();
+          },
         ),
         CustomInfoWindow(
           controller: _customInfoWindowController,
-          height: 200,
+          height: bubbleFrameHeight,
+          offset: 5,
           width: MediaQuery.sizeOf(context).width - 32,
         ),
       ],
@@ -222,46 +227,47 @@ class _MapScreenState extends ConsumerState<_MapScreen> with AutomaticKeepAliveC
   }
 }
 
+// 吹き出しをタップしたときに開く公式サイト（店舗によらず共通）
+final Uri _starbucksOfficialSiteUri = Uri.https('www.starbucks.co.jp');
+
+// 公式サイトを端末の既定ブラウザで開く。
+// - LaunchMode.externalApplication を明示する（Android の platformDefault は http(s) をアプリ内で開くため）
+// - canLaunchUrl は使わない（Android 11 以降は AndroidManifest の queries に https がないと false になる。
+//   launchUrl は起動できないとき false を返すだけなので、その戻り値で判定する）
+Future<void> _openStarbucksOfficialSite() async {
+  LoggerService.info('店舗吹き出しをタップ: 公式サイトを開く url=$_starbucksOfficialSiteUri');
+  try {
+    final launched = await launchUrl(
+      _starbucksOfficialSiteUri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched) {
+      LoggerService.warn('公式サイトを開けませんでした: url=$_starbucksOfficialSiteUri');
+    }
+  } catch (error) {
+    LoggerService.warn('公式サイトを開く際にエラーが発生しました', error);
+  }
+}
+
+// 吹き出しの幅は画面幅に対するこの割合（本文部分）
+const double _bubbleWidthFactor = 0.7;
+
 // InfoWindowのコンテンツをカスタマイズ
-class _CustomInfoWindowContent extends StatelessWidget {
+class _CustomInfoWindowContent extends ConsumerWidget {
   const _CustomInfoWindowContent({required this.storeName});
   final String storeName;
 
   @override
-  Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    return GestureDetector(
-      onTap: () async {
-        if (kDebugMode) {
-          debugPrint('Overlay container tapped - navigating to Google');
-        }
-        // 実装中：Google.comに遷移
-        try {
-          final Uri url = Uri.parse('https://www.google.com');
-          if (await canLaunchUrl(url)) {
-            await launchUrl(url, mode: LaunchMode.externalApplication);
-          } else {
-            if (kDebugMode) {
-              debugPrint('Could not launch URL');
-            }
-          }
-          // _selectedMarkerId = store['id'];
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint('Error launching URL: $e');
-          }
-        }
-      },
-      child: Material(
-        color: Colors.transparent,
-        child: Container(
-          width: screenWidth * 0.7,
-          constraints: BoxConstraints(
-            maxWidth: screenWidth - 20, // 最小マージン20px
-            maxHeight: 200,
-          ),
-          child: Bubble(storeName: storeName),
-        ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dimensions = ref.watch(responsiveDimensionsProvider);
+    // CustomInfoWindow は固定サイズの枠の中に子を置き、枠の下端をマーカーに合わせる。
+    // 吹き出しを下端に揃えて、しっぽがマーカーの近くに来るようにする
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Bubble(
+        storeName: storeName,
+        width: dimensions.width * _bubbleWidthFactor,
+        onTap: _openStarbucksOfficialSite,
       ),
     );
   }
@@ -277,9 +283,11 @@ class _MarkerIconCache {
 
     try {
       // 方法1: 標準的な方法でアイコンを読み込む
-      _cachedIcon = await BitmapDescriptor.fromAssetImage(
+      // 旧 fromAssetImage と同じ表示にするため、自動スケーリングは行わない
+      _cachedIcon = await BitmapDescriptor.asset(
         const ImageConfiguration(devicePixelRatio: 2.0),
         pinLocationIconPath,
+        bitmapScaling: MapBitmapScaling.none,
       );
     } catch (e) {
       try {
@@ -292,7 +300,11 @@ class _MarkerIconCache {
 
         if (byteData != null) {
           final Uint8List resizedMarkerImageBytes = byteData.buffer.asUint8List();
-          _cachedIcon = BitmapDescriptor.fromBytes(resizedMarkerImageBytes);
+          // 旧 fromBytes と同じ表示にするため、端末のピクセル比を imagePixelRatio に渡す
+          _cachedIcon = BitmapDescriptor.bytes(
+            resizedMarkerImageBytes,
+            imagePixelRatio: ui.PlatformDispatcher.instance.views.first.devicePixelRatio,
+          );
         } else {
           _cachedIcon = BitmapDescriptor.defaultMarker;
         }

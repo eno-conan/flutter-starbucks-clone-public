@@ -14,6 +14,7 @@ class CartDetail {
     this.productName,
     this.typeName,
     this.sizeName,
+    this.imageUrl,
   });
 
   // JSONからオブジェクトを生成するファクトリメソッド
@@ -28,6 +29,7 @@ class CartDetail {
       sizeName: json['size_name'] as String?,
       count: json['count'] as int,
       subtotalWithoutTax: json['subtotal_without_tax'] as int,
+      imageUrl: json['image_url'] as String?,
     );
   }
 
@@ -47,6 +49,9 @@ class CartDetail {
   final String? typeName;
   final String? sizeName;
 
+  /// 商品画像の公開URL（画像未設定の商品は null）
+  final String? imageUrl;
+
   // JSON形式に変換するメソッド
   Map<String, dynamic> toJson() {
     return {
@@ -60,6 +65,7 @@ class CartDetail {
       if (productName != null) 'product_name': productName,
       if (typeName != null) 'type_name': typeName,
       if (sizeName != null) 'size_name': sizeName,
+      'image_url': ?imageUrl,
     };
   }
 

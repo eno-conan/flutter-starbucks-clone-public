@@ -116,9 +116,12 @@ SELECT public.cleanup_abandoned_carts(30);
 ### 動作確認用（全データを対象にする）
 
 ```sql
--- 保持期間0 = NOW()より古い全データが対象（実質すべて）
-SELECT public.archive_old_orders(0);
-SELECT public.archive_old_star_usage(0);
+-- archive_old_orders / archive_old_star_usage は、保持期間が NULL か 0 以下だと 22023 で拒否される（#1382）。
+-- 全件を対象にする手順は用意しない。動作確認は、小さな正の値で、移る件数を事前に確認してから行う（例: 1 = 1 か月より古いもの）
+SELECT public.archive_old_orders(1);
+SELECT public.archive_old_star_usage(1);
+
+-- 次の 2 つは、保持期間 0 = NOW() より古い全データが対象（実質すべて。検査は無い）。実行前に件数を確認する
 SELECT public.cleanup_expired_user_tickets(0);
 SELECT public.cleanup_abandoned_carts(0);
 ```

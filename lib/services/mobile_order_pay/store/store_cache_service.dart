@@ -2,20 +2,19 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../constants/supabase_tables.dart';
+import '../../../data/repository/store.dart';
 import '../../../shared/helpers/local_database.dart';
 
 /// キャッシュサービスクラス
 class StoreCacheService {
-  StoreCacheService({this.cacheDuration = 3600000});
-  final supabase = Supabase.instance.client;
+  StoreCacheService(this._storeRepository, {this.cacheDuration = 3600000});
+  final StoreRepository _storeRepository;
   final dbHelper = DatabaseHelper.instance;
 
   // キャッシュの有効期間（ミリ秒）
   final int cacheDuration; // デフォルト1時間
 
-  // データを取得（キャッシュがあればキャッシュから、なければSupabaseから）
+  // データを取得（キャッシュがあればキャッシュから、なければRepositoryから）
   Future<List<Map<String, dynamic>>> getData(String tableName, {String? query}) async {
     final cacheKey = '${tableName}_${query ?? 'all'}';
 
@@ -24,18 +23,16 @@ class StoreCacheService {
     if (cachedData != null) {
       if (kDebugMode) {
         debugPrint('キャッシュからstoresデータ取得を実施');
-        // debugPrint(cachedData);
       }
       return cachedData;
     }
 
-    // キャッシュがない場合はSupabaseから取得
+    // キャッシュがない場合はRepositoryから取得
     List<Map<String, dynamic>> data;
     if (kDebugMode) {
       debugPrint('DBからstoresテーブルデータ取得を実施');
     }
-    final response = await supabase.from(Tables.stores).select();
-    data = response;
+    data = await _storeRepository.getAllStores();
 
     // 取得したデータをキャッシュに保存
     await _cacheData(cacheKey, data, tableName);
@@ -70,7 +67,7 @@ class StoreCacheService {
 
     // キャッシュが有効なら返す
     final dataString = cacheItem['data']! as String;
-    final List<dynamic> decodedData = json.decode(dataString);
+    final List<dynamic> decodedData = json.decode(dataString) as List<dynamic>;
     return decodedData.cast<Map<String, dynamic>>();
   }
 

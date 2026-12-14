@@ -1,15 +1,15 @@
-// ignore_for_file: avoid_dynamic_calls
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../constants/my_colors.dart';
-import '../../../../constants/supabase_rpcs.dart';
+import '../../../../constants/order_limits.dart';
 import '../../../../core/models/product_detail.dart';
+import '../../../../provider/cart_item_count_provider.dart';
 import '../../../../provider/mobile_order_selected_product_id_provider.dart';
+import '../../../../provider/repository_providers.dart';
 import '../../../../shared/widgets/headers/fixed_header.dart';
+import '../../../../shared/widgets/texts/order_item_limit_message.dart';
 import '../mobileorder_tab_container.dart';
 import 'product_selected/add_to_cart_button.dart';
 import 'product_selected/product_description.dart';
@@ -80,12 +80,10 @@ class _ContentsState extends ConsumerState<_Contents> {
 
   Future<void> _loadData() async {
     try {
-      final SupabaseClient supabase = Supabase.instance.client;
       // 選択商品の情報を取得
-      final response = await supabase.rpc<Map<String, dynamic>>(
-        Rpcs.getProductById,
-        params: {'product_id_param': int.parse(widget.selectedProduct.id)},
-      );
+      final response = await ref
+          .read(productRepositoryProvider)
+          .getProductDetailById(int.parse(widget.selectedProduct.id));
 
       final ProductDetail fetchedProduct = ProductDetail.fromJson({...response});
       setState(() {
@@ -119,6 +117,19 @@ class _ContentsState extends ConsumerState<_Contents> {
 
   @override
   Widget build(BuildContext context) {
+    // カート内の点数（取得中・失敗時は 0 とみなし、サーバー側の上限に任せる）
+    final cartItemCount = ref
+        .watch(cartItemCountProvider)
+        .maybeWhen(data: (count) => count, orElse: () => 0);
+    // 「＋」と「決定する」は、カート内の点数との合計が上限を超える数量では押せない
+    final canIncrement = canIncreaseSelectedCount(
+      cartItemCount: cartItemCount,
+      selectedCount: selectedCount,
+    );
+    final canAddToCart = canAddSelectedCountToCart(
+      cartItemCount: cartItemCount,
+      selectedCount: selectedCount,
+    );
     return isLoading
         ? const Center(
             child: CircularProgressIndicator(color: MyColors.circularProgressIndicatorColor),
@@ -159,13 +170,20 @@ class _ContentsState extends ConsumerState<_Contents> {
                     selectedCount++;
                   });
                 },
+                canIncrement: canIncrement,
               ),
               const Divider(color: MyColors.settingDivider, thickness: 1),
+              if (!canIncrement)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 15),
+                  child: OrderItemLimitMessage(),
+                ),
               AddToCartButton(
                 product: product!,
                 selectedHotIcedIndex: selectedHotIcedIndex,
                 selectedSizeIndex: selectedSizeIndex,
                 selectedCount: selectedCount,
+                enabled: canAddToCart,
               ),
               const SizedBox(height: 20), // 下部にスペースを追加
             ],

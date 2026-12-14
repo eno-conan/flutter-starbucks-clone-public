@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:get_it/get_it.dart';
 
 import '../core/models/user_ticket.dart';
-import '../data/repository/e_ticket_repository.dart';
 import 'auth_state_provider.dart';
+import 'repository_providers.dart';
 
 /// 利用可能なeチケットを取得するProvider
 ///
@@ -21,15 +20,15 @@ final availableTicketsProvider = FutureProvider<List<AvailableTicket>>((ref) asy
         return [];
       }
 
-      // ETicketRepositoryをDIコンテナから取得
-      final repository = GetIt.instance<ETicketRepository>();
+      // ETicketRepositoryをProvider経由で取得
+      final repository = ref.watch(eTicketRepositoryProvider);
 
       // ユーザーIDを使って利用可能チケットを取得
       final tickets = await repository.getUserAvailableTickets(user.id);
       return tickets;
     },
     loading: () => [],
-    error: (_, __) => [],
+    error: (_, _) => [],
   );
 });
 
@@ -49,15 +48,15 @@ final usedTicketsProvider = FutureProvider<List<UsedTicket>>((ref) async {
         return [];
       }
 
-      // ETicketRepositoryをDIコンテナから取得
-      final repository = GetIt.instance<ETicketRepository>();
+      // ETicketRepositoryをProvider経由で取得
+      final repository = ref.watch(eTicketRepositoryProvider);
 
       // ユーザーIDを使って利用済みチケットを取得
       final tickets = await repository.getUserUsedTickets(user.id);
       return tickets;
     },
     loading: () => [],
-    error: (_, __) => [],
+    error: (_, _) => [],
   );
 });
 
@@ -69,9 +68,5 @@ final usedTicketsProvider = FutureProvider<List<UsedTicket>>((ref) async {
 final availableTicketCountProvider = Provider<int>((ref) {
   final ticketsAsync = ref.watch(availableTicketsProvider);
 
-  return ticketsAsync.when(
-    data: (tickets) => tickets.length,
-    loading: () => 0,
-    error: (_, __) => 0,
-  );
+  return ticketsAsync.when(data: (tickets) => tickets.length, loading: () => 0, error: (_, _) => 0);
 });

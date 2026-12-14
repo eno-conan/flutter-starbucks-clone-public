@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vector_graphics/vector_graphics_compat.dart';
 
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import 'gift_starbucks_egift_tab_create_egift.dart';
 
@@ -10,7 +11,8 @@ const String notLoginedCardSvgPath = 'assets/starbucks/svg/pay_not_logined.svg';
 
 class GiftEgift extends StatelessWidget {
   const GiftEgift({super.key});
-  static String routeName = 'starbucks_gift_egift_top';
+  // トップレベルのルートとして登録しているため、先頭に `/` を付ける
+  static String routeName = '/starbucks_gift_egift_top';
 
   @override
   Widget build(BuildContext context) {
@@ -97,9 +99,9 @@ class _TabControllerWidgetState extends State<_TabControllerWidget>
                 indicatorPadding: EdgeInsets.symmetric(horizontal: 3),
                 indicatorAnimation: TabIndicatorAnimation.linear,
                 indicatorSize: TabBarIndicatorSize.tab, //これだ！（端っこまでIndicator表示）
-                indicatorColor: Colors.green,
+                indicatorColor: DesignTokens.colorSemanticActionPrimary,
                 labelColor: Colors.black,
-                unselectedLabelColor: Color(0xFF848484),
+                unselectedLabelColor: DesignTokens.colorSemanticTextMuted,
                 tabAlignment: TabAlignment.start,
                 tabs: const [
                   SizedBox(
@@ -160,7 +162,7 @@ class TabSavedEGift extends StatelessWidget {
               MyCustomText(text: '保存されたギフトはありません', fontSize: 20),
               MyCustomText(
                 text: 'Starbucks eGiftはメッセージカードにスターバックスのドリンクを添えて友達に贈ることのできるギフトサービスです',
-                textColor: Color(0xFF8A8A8A),
+                textColor: DesignTokens.colorSemanticTextMuted,
                 fontSize: 16,
                 softwrap: true,
               ),

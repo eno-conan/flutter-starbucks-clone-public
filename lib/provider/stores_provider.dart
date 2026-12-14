@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-final supabase = Supabase.instance.client;
+import 'repository_providers.dart';
 
 // Notifier クラスに変更
 class StoreNotifier extends Notifier<List<Map<String, dynamic>>> {
@@ -11,9 +10,9 @@ class StoreNotifier extends Notifier<List<Map<String, dynamic>>> {
     return [];
   }
 
-  // Supabase からデータを取得して保存する
+  // Repository からデータを取得して保存する
   Future<void> fetchStores() async {
-    final response = await supabase.from('stores').select();
+    final response = await ref.read(storeRepositoryProvider).getAllStores();
     state = response;
   }
 }

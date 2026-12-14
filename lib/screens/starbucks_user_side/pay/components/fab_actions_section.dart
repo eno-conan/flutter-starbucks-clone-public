@@ -39,7 +39,12 @@ class _PaymentFloatingButton extends StatelessWidget {
         },
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32.0)),
         backgroundColor: MyColors.fabGreenButton,
-        child: const MyCustomText(text: '支払い', textColor: Colors.white, fontSize: 18),
+        child: const MyCustomText(
+          text: '支払い',
+          textColor: Colors.white,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }

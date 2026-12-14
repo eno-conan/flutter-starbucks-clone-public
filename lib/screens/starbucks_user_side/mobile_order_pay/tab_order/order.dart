@@ -2,24 +2,26 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../constants/my_colors.dart';
-import '../../../../constants/supabase_rpcs.dart';
-import '../../../../constants/supabase_tables.dart';
+import '../../../../constants/order_limits.dart';
 import '../../../../core/models/card_model.dart';
 import '../../../../core/models/cart.dart';
 import '../../../../core/models/cart_detail.dart';
 import '../../../../core/models/user_nickname.dart';
+import '../../../../core/services/logger_service.dart';
 import '../../../../provider/auth_state_provider.dart';
 import '../../../../provider/connectivity_check_provider.dart';
 import '../../../../provider/last_order_completion_provider.dart';
 import '../../../../provider/nickname_dialog_state_provider.dart';
+import '../../../../provider/repository_providers.dart';
+import '../../../../provider/supabase_client_provider.dart';
 import '../../../../shared/widgets/dialogs/init_nickname_dialog.dart';
 import '../../../../shared/widgets/dialogs/nickname_action_bottom_sheet.dart';
 import '../../../../shared/widgets/dialogs/nickname_dialog.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import 'order/additional_sections.dart';
+import 'order/conversational_order_entry_section.dart';
 import 'order/product_sections.dart';
 import 'order/store_pickup_sections.dart';
 import 'order/total_payment_sections.dart';
@@ -57,6 +59,8 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
   void initState() {
     super.initState();
     _isInitialized = true;
+    // 二重表示の原因（タブの作り直し）を特定するため、生成と破棄を記録する
+    LoggerService.info('オーダータブを生成: isVisible=${widget.isVisible}');
 
     // データ取得完了後にダイアログをチェック
     _fetchInitialData().then((_) {
@@ -68,10 +72,16 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
       if (widget.isVisible) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           // この時点では必ずmountedなので、mountedチェックは不要
-          _checkAndShowNicknameDialog();
+          _checkAndShowNicknameDialog('initState');
         });
       }
     });
+  }
+
+  @override
+  void dispose() {
+    LoggerService.info('オーダータブを破棄');
+    super.dispose();
   }
 
   @override
@@ -88,7 +98,7 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
         if (widget.isVisible && !oldWidget.isVisible) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             // この時点では必ずmountedなので、mountedチェックは不要
-            _checkAndShowNicknameDialog();
+            _checkAndShowNicknameDialog('didUpdateWidget');
           });
         }
       });
@@ -113,8 +123,7 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
       _isLoading = true;
     });
 
-    final SupabaseClient supabase = Supabase.instance.client;
-    final userId = supabase.auth.currentUser?.id;
+    final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
 
     if (userId == null) {
       if (kDebugMode) {
@@ -128,9 +137,9 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
 
     // 並列実行で高速化
     final results = await Future.wait([
-      _fetchNickname(supabase, userId),
-      _fetchCardData(supabase),
-      _fetchCartData(),
+      _fetchNickname(userId),
+      _fetchCardData(),
+      _fetchCartData(userId),
     ]);
 
     if (!mounted) {
@@ -159,14 +168,9 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
   }
 
   // 各データ取得を独立した関数に分離
-  Future<UserNickname?> _fetchNickname(SupabaseClient supabase, String userId) async {
+  Future<UserNickname?> _fetchNickname(String userId) async {
     try {
-      final nicknameInfo = await supabase
-          .from(Tables.userNickname)
-          .select('nick_name')
-          .eq('user_id', userId)
-          .maybeSingle();
-      return nicknameInfo != null ? UserNickname.fromJson(nicknameInfo) : null;
+      return await ref.read(nicknameRepositoryProvider).getUserNickname(userId);
     } catch (e) {
       if (kDebugMode) {
         debugPrint('Error fetching nickname: $e');
@@ -175,14 +179,9 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
     }
   }
 
-  Future<CardModel?> _fetchCardData(SupabaseClient supabase) async {
+  Future<CardModel?> _fetchCardData() async {
     try {
-      final cardInfo = await supabase
-          .from(Tables.cards)
-          .select('card_id, card_name, image_url, balance')
-          .eq('is_main', 1)
-          .maybeSingle();
-      return CardModel.fromJsonOrNull(cardInfo);
+      return await ref.read(cardRepositoryProvider).getMainCard();
     } catch (e) {
       if (kDebugMode) {
         debugPrint('Error fetching card data: $e');
@@ -192,18 +191,11 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
   }
 
   /// ニックネームダイアログの表示チェック
-  void _checkAndShowNicknameDialog() {
-    // debugPrint('nickname check: ${nickname?.nickName}');
-
+  ///
+  /// [source] は呼び出し元の識別用（二重表示の経路をログから特定するため）。
+  Future<void> _checkAndShowNicknameDialog(String source) async {
     // ニックネームが既に登録されている場合は表示しない
-    if (nickname != null && nickname!.nickName.isNotEmpty) {
-      return;
-    }
-
-    final dialogState = ref.read(nicknameDialogProvider);
-
-    // 「次回から表示しない」がチェックされている場合は表示しない
-    if (dialogState.dontShowAgain) {
+    if (_hasNickname) {
       return;
     }
 
@@ -213,62 +205,82 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
       return;
     }
 
-    final authAsync = ref.read(authStateProvider);
+    // 認証中・認証エラー・未ログインのときは表示しない
+    final user = ref.read(authStateProvider).value;
+    if (user == null) {
+      return;
+    }
 
-    authAsync.when(
-      loading: () {
-        // 認証中は何もしない
-      },
-      error: (error, stackTrace) {
-        // 認証エラー時は何もしない
-      },
-      data: (user) {
-        if (user == null) {
-          return;
-        }
+    // 接続状態が未取得・オフラインのときは表示しない
+    final connectivityResults = ref.read(connectivityCheckProvider).value;
+    if (connectivityResults == null ||
+        connectivityResults.every((result) => result == ConnectivityResult.none)) {
+      return;
+    }
 
-        final connectivity = ref.read(connectivityCheckProvider);
+    final dialogNotifier = ref.read(nicknameDialogProvider.notifier);
 
-        connectivity.whenData((results) {
-          if (results.first != ConnectivityResult.none && mounted) {
-            // 初回は showInitNickNameModal、2回目以降は showNickNameModal
-            if (!dialogState.hasShownInitDialog) {
-              ref.read(nicknameDialogProvider.notifier).markInitDialogShown();
-              showInitNickNameModal(
-                context,
-                onNicknameUpdated: _refreshNicknameData,
-                onDontShowAgainChecked: () {
-                  ref.read(nicknameDialogProvider.notifier).setDontShowAgain(true);
-                },
-              );
-            } else {
-              showNickNameModal(context, onNicknameUpdated: _refreshNicknameData);
-            }
-          }
-        });
-      },
-    );
+    // 「次回から表示しない」は端末に保存してあるため、判定の前に読み込む
+    await dialogNotifier.loadDontShowAgain(user.id);
+
+    // await の間にタブが破棄された・ニックネームが登録された場合は表示しない
+    if (!mounted || _hasNickname) {
+      return;
+    }
+    if (ref.read(nicknameDialogProvider).dontShowAgain) {
+      return;
+    }
+
+    // 既に開いているときは重ねて開かない。判定と記録を同期的に行うため、
+    // 複数の経路から同時に呼ばれても表示できるのは1回だけ
+    if (!dialogNotifier.tryBeginShowing()) {
+      LoggerService.info('ニックネームダイアログは表示中のためスキップ: source=$source');
+      return;
+    }
+
+    // 初回は showInitNickNameModal、2回目以降は showNickNameModal
+    final Future<void> closed;
+    if (ref.read(nicknameDialogProvider).hasShownInitDialog) {
+      closed = showNickNameModal(
+        context,
+        onNicknameUpdated: _refreshNicknameData,
+        nicknameRepository: ref.read(nicknameRepositoryProvider),
+        supabaseClient: ref.read(supabaseClientProvider),
+      );
+    } else {
+      dialogNotifier.markInitDialogShown();
+      closed = showInitNickNameModal(
+        context,
+        onNicknameUpdated: _refreshNicknameData,
+        onDontShowAgainChecked: () {
+          dialogNotifier.setDontShowAgain(user.id, value: true);
+        },
+        nicknameRepository: ref.read(nicknameRepositoryProvider),
+        supabaseClient: ref.read(supabaseClientProvider),
+      );
+    }
+    LoggerService.info('ニックネームダイアログを表示: source=$source');
+
+    // 画面が破棄されても閉じた記録は必要なので、ref ではなく Notifier を直接使う
+    await closed.whenComplete(dialogNotifier.finishShowing);
   }
+
+  bool get _hasNickname => nickname != null && nickname!.nickName.isNotEmpty;
 
   // ニックネーム情報のみを再取得するメソッドを追加
   Future<void> _refreshNicknameData() async {
-    final SupabaseClient supabase = Supabase.instance.client;
-    final userId = supabase.auth.currentUser?.id;
+    final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
 
     if (userId == null) {
       return;
     }
 
     try {
-      final nicknameInfo = await supabase
-          .from(Tables.userNickname)
-          .select('nick_name')
-          .eq('user_id', userId)
-          .maybeSingle();
+      final result = await ref.read(nicknameRepositoryProvider).getUserNickname(userId);
 
       if (mounted) {
         setState(() {
-          nickname = nicknameInfo != null ? UserNickname.fromJson(nicknameInfo) : null;
+          nickname = result;
         });
       }
     } catch (e) {
@@ -314,37 +326,25 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
   }
 
   // カート関連データを取得する共通関数
-  Future<Map<String, dynamic>> _fetchCartData() async {
-    final SupabaseClient supabase = Supabase.instance.client;
-    final userId = supabase.auth.currentUser?.id;
+  Future<Map<String, dynamic>> _fetchCartData([String? userIdParam]) async {
+    final userId = userIdParam ?? ref.read(supabaseClientProvider).auth.currentUser?.id;
 
     if (userId == null) {
       throw Exception('ユーザーが認証されていません');
     }
 
-    // カート情報を取得（店舗名はstoresテーブルから取得）
-    final responseCartWithStore =
-        await supabase.rpc<List<Map<String, dynamic>>>(
-              Rpcs.getCartWithStore,
-              params: {'p_user_id': userId},
-            )
-            as List<dynamic>?;
+    final orderRepository = ref.read(orderRepositoryProvider);
 
-    if (responseCartWithStore == null || responseCartWithStore.isEmpty) {
+    // カート情報を取得（店舗名はstoresテーブルから取得）
+    final cartInfo = await orderRepository.getCartWithStore(userId);
+
+    if (cartInfo == null) {
       // 空の場合の処理
       return {'cartInfo': null, 'cartDetails': <CartDetail>[]};
     }
 
-    final cartInfo = responseCartWithStore.first;
-
     // カート情報が存在する場合、カート詳細情報を取得
-    final response = await supabase.rpc<List<Map<String, dynamic>>>(
-      Rpcs.getCartDetails,
-      params: {'input_user_id': userId},
-    );
-    final List<CartDetail> cartDetails = (response as List)
-        .map((item) => CartDetail.fromJson(item as Map<String, dynamic>))
-        .toList();
+    final cartDetails = await orderRepository.getCartDetails(userId);
 
     return {'cartInfo': cartInfo, 'cartDetails': cartDetails};
   }
@@ -359,6 +359,13 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
             color: MyColors.backgroundGrey,
             child: CustomScrollView(
               slivers: <Widget>[
+                ConversationalOrderEntrySection(
+                  // カートが上限（10 点）に達していたら、チャット注文の導線も押せなくする
+                  enabled:
+                      (cartDetailsData?.fold<int>(0, (sum, item) => sum + item.count) ?? 0) <
+                      maxOrderItemCount,
+                ), // チャット注文への導線
+                const SliverToBoxAdapter(child: SizedBox(height: 5)),
                 SelectedStoreSection(cart: cartData), //利用店舗
                 const SliverToBoxAdapter(child: SizedBox(height: 5)),
                 SelectedPickupMethodSection(cart: cartData), //利用方法
@@ -399,14 +406,14 @@ class _MobileOrderPayTabOrderState extends ConsumerState<MobileOrderPayTabOrder>
 }
 
 /// ニックネーム表示エリア
-class NickNameSection extends StatelessWidget {
+class NickNameSection extends ConsumerWidget {
   const NickNameSection({super.key, required this.nickname, this.onNicknameUpdated});
 
   final UserNickname? nickname;
   final VoidCallback? onNicknameUpdated;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 15),
       sliver: SliverToBoxAdapter(
@@ -418,15 +425,24 @@ class NickNameSection extends StatelessWidget {
                 children: [
                   MyCustomText(text: 'ニックネーム:', textColor: MyColors.greyText),
                   GestureDetector(
-                    onTap: () =>
-                        showNicknameActionSheet(context, onNicknameUpdated: onNicknameUpdated),
+                    onTap: () => showNicknameActionSheet(
+                      context,
+                      onNicknameUpdated: onNicknameUpdated,
+                      nicknameRepository: ref.read(nicknameRepositoryProvider),
+                      supabaseClient: ref.read(supabaseClientProvider),
+                    ),
                     child: MyCustomText(text: nickname!.nickName, textColor: MyColors.greenText),
                   ),
                 ],
               )
             else
               GestureDetector(
-                onTap: () => showNickNameModal(context, onNicknameUpdated: onNicknameUpdated),
+                onTap: () => showNickNameModal(
+                  context,
+                  onNicknameUpdated: onNicknameUpdated,
+                  nicknameRepository: ref.read(nicknameRepositoryProvider),
+                  supabaseClient: ref.read(supabaseClientProvider),
+                ),
                 child: MyCustomText(text: 'ニックネームを使用する', textColor: MyColors.greenText),
               ),
           ],

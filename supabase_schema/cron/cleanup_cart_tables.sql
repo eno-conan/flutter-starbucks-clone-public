@@ -1,12 +1,24 @@
+-- Issue#1134: 全カート削除スクリプト（手動用・全体をコメントアウト済み）
+--
+-- 用途: Supabase が休止（無料プランの非アクティブ停止）しないよう、
+--       カートを定期的にリセットしてDBへ書き込みを発生させるための本文。
+--       Git で管理するために、このファイルに残している。
+--
+-- 注意:
+--   - carts_detail / carts の「全行」を削除する。実運用（利用者がいる環境）では実行しない
+--   - 現行の pg_cron ジョブではない（スケジュール登録も含まない）。
+--     現行のジョブは archive_data.sql の cleanup-abandoned-carts
+--     （30日更新が無いカートだけを削除）
+--   - 誤実行を防ぐため全体をコメントアウトしている。使うときだけ、コメントを外して実行する
 
-BEGIN
-  -- まずcarts_detailテーブルのすべてのレコードを削除
-  DELETE FROM carts_detail;
-  
-  -- 次にcartsテーブルのすべてのレコードを削除
-  DELETE FROM carts;
-  
-  -- ログとして削除実行時刻を記録（オプション）
-  RAISE NOTICE 'Cart tables cleanup completed at %', NOW();
-  
-END;
+-- BEGIN
+--   -- まずcarts_detailテーブルのすべてのレコードを削除
+--   DELETE FROM carts_detail;
+--
+--   -- 次にcartsテーブルのすべてのレコードを削除
+--   DELETE FROM carts;
+--
+--   -- ログとして削除実行時刻を記録（オプション）
+--   RAISE NOTICE 'Cart tables cleanup completed at %', NOW();
+--
+-- END;

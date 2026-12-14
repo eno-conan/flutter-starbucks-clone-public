@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/helpers/time_of_day_extension.dart';
+
 class StoreMobileOrder {
   StoreMobileOrder({
     required this.storeNumber,
@@ -57,6 +59,20 @@ class StoreMobileOrder {
   final double? distance;
   // final bool? isFavorite;
 
+  /// 距離だけを差し替えた店舗を返す
+  StoreMobileOrder withDistance(double? distance) {
+    return StoreMobileOrder(
+      storeNumber: storeNumber,
+      storeName: storeName,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
+      openingTime: openingTime,
+      closingTime: closingTime,
+      distance: distance,
+    );
+  }
+
   // 受付可能かどうかを判断
   bool get isAvailableForOrder {
     if (openingTime == null || closingTime == null) {
@@ -75,15 +91,7 @@ class StoreMobileOrder {
   }
 
   // 営業終了時間を表示用にフォーマット (21:30 形式)
-  String? get formattedClosingTime {
-    if (closingTime == null) {
-      return null;
-    }
-
-    final hour = closingTime!.hour.toString().padLeft(2, '0');
-    final minute = closingTime!.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
+  String? get formattedClosingTime => closingTime?.toHHmm();
 
   String? get formattedDistanceKm {
     if (distance == null) {

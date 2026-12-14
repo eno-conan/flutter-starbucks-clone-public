@@ -1,8 +1,9 @@
 {
   "devDependencies": {
-    "@aws-sdk/client-s3": "^3.1081.0",
-    "npm-run-all2": "^9.0.2",
-    "supabase": "^2.109.1"
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@mermaid-js/mermaid-cli": "^12.2.0",
+    "npm-run-all2": "^9.1.0",
+    "supabase": "^3.5.0"
   },
   "scripts": {
     "start": "supabase start",
@@ -12,20 +13,31 @@
     "migrate:new": "supabase migration new",
     "db:diff": "supabase db diff",
     "db:diff:name": "supabase db diff --use-migra -f",
-    "db:pull": "supabase db pull",
-    "db:push": "supabase db push",
-    "db:reset": "run-s db:backup:storage db:do:reset db:restore:storage db:restore:policy",
-    "db:restore": "run-s db:restore:storage db:restore:policy",
+    "db:pull": "supabase db pull --remote",
+    "db:push": "supabase db push --remote",
+    "db:reset": "run-s db:backup:storage db:do:reset db:restore:storage db:restore:policy db:restore:vault",
+    "db:restore": "run-s db:restore:storage db:restore:policy db:restore:vault",
     "db:do:reset": "supabase db reset",
     "db:backup:storage": "node scripts/backupStorage.js",
     "db:restore:storage": "node scripts/restoreStorage.js",
-    "db:restore:policy": "node scripts/applyBucketPolicy.js"
+    "db:restore:policy": "node scripts/applyBucketPolicy.js",
+    "db:restore:vault": "node scripts/setupLocalVault.js",
+    "schema:docs": "run-s schema:docs:md schema:docs:svg",
+    "schema:docs:md": "node scripts/generate-schema-docs.js",
+    "schema:docs:svg": "node scripts/render-er-diagrams.js",
+    "schema:docs:check": "node scripts/generate-schema-docs.js --check",
+    "oa:setup": "npm install --no-save @anthropic-ai/sdk@0.133.0",
+    "oa:test": "node --experimental-strip-types --test \"supabase/functions/orderAssistant/*_test.ts\"",
+    "oa:eval": "node --experimental-strip-types supabase/functions/orderAssistant/eval.ts",
+    "oa:chat": "node --experimental-strip-types supabase/functions/orderAssistant/eval.ts --chat",
+    "cpsu:test": "node --experimental-strip-types --test \"supabase/functions/createPreSignupUser/*_test.ts\"",
+    "cs:test": "node --experimental-strip-types --test \"supabase/functions/completeSignup/*_test.ts\""
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.110.1",
-    "dotenv": "^17.4.2",
+    "@supabase/supabase-js": "^2.120.0",
+    "dotenv": "^18.0.10",
     "mime-types": "^3.0.2",
-    "pg": "^8.22.0"
+    "pg": "^8.23.1"
   },
   "overrides": {
     "fast-xml-parser": "5.5.6"

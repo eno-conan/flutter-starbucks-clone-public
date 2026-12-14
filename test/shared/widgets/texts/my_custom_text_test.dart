@@ -6,9 +6,7 @@ void main() {
   group('MyCustomText', () {
     testWidgets('指定したテキストが表示されること', (tester) async {
       // Arrange & Act
-      await tester.pumpWidget(
-        const MaterialApp(home: MyCustomText(text: 'テストボタン')),
-      );
+      await tester.pumpWidget(const MaterialApp(home: MyCustomText(text: 'テストボタン')));
 
       // Assert
       expect(find.text('テストボタン'), findsOneWidget);
@@ -16,9 +14,7 @@ void main() {
 
     testWidgets('オプション未指定の場合はデフォルトスタイルが適用されること', (tester) async {
       // Arrange & Act
-      await tester.pumpWidget(
-        const MaterialApp(home: MyCustomText(text: 'デフォルト')),
-      );
+      await tester.pumpWidget(const MaterialApp(home: MyCustomText(text: 'デフォルト')));
       final textWidget = tester.widget<Text>(find.text('デフォルト'));
 
       // Assert
@@ -64,9 +60,7 @@ void main() {
 
     testWidgets('isUnderlineをtrueにすると下線が付与されること', (tester) async {
       // Arrange & Act
-      await tester.pumpWidget(
-        const MaterialApp(home: MyCustomText(text: '下線', isUnderline: true)),
-      );
+      await tester.pumpWidget(const MaterialApp(home: MyCustomText(text: '下線', isUnderline: true)));
       final textWidget = tester.widget<Text>(find.text('下線'));
 
       // Assert

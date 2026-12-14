@@ -23,7 +23,9 @@ void main() {
       addTearDown(container.dispose);
 
       // Act
-      container.read(selectedProductProvider.notifier).selectProduct('42', 'https://example.com/a.png');
+      container
+          .read(selectedProductProvider.notifier)
+          .selectProduct('42', 'https://example.com/a.png');
 
       // Assert
       final result = container.read(selectedProductProvider);
@@ -35,7 +37,9 @@ void main() {
       // Arrange
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      container.read(selectedProductProvider.notifier).selectProduct('42', 'https://example.com/a.png');
+      container
+          .read(selectedProductProvider.notifier)
+          .selectProduct('42', 'https://example.com/a.png');
 
       // Act
       container.read(selectedProductProvider.notifier).clear();

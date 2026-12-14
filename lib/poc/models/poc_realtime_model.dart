@@ -1,13 +1,5 @@
 class PocRealtimeModel {
-  const PocRealtimeModel({
-    required this.id,
-    required this.userId,
-    required this.createdAt,
-  });
-
-  final String id;
-  final String userId;
-  final DateTime createdAt;
+  const PocRealtimeModel({required this.id, required this.userId, required this.createdAt});
 
   factory PocRealtimeModel.fromJson(Map<String, dynamic> json) {
     return PocRealtimeModel(
@@ -17,12 +9,12 @@ class PocRealtimeModel {
     );
   }
 
+  final String id;
+  final String userId;
+  final DateTime createdAt;
+
   Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'user_id': userId,
-      'created_at': createdAt.toIso8601String(),
-    };
+    return {'id': id, 'user_id': userId, 'created_at': createdAt.toIso8601String()};
   }
 
   String get displayUserId => userId.substring(0, 8);

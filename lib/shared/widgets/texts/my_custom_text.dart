@@ -12,6 +12,7 @@ class MyCustomText extends StatelessWidget {
     this.overflow,
     this.softwrap,
     this.useEnglishFont,
+    this.isUnderline,
   });
   final String text;
   final double? fontSize;
@@ -22,6 +23,7 @@ class MyCustomText extends StatelessWidget {
   final TextOverflow? overflow;
   final bool? softwrap;
   final bool? useEnglishFont;
+  final bool? isUnderline;
 
   // デフォルトのスタイル設定
   static const defaultFontSize = 14.0;
@@ -40,6 +42,7 @@ class MyCustomText extends StatelessWidget {
         fontSize: fontSize ?? defaultFontSize,
         color: textColor ?? defaultTextColor,
         fontWeight: fontWeight ?? defaultFontWeight,
+        decoration: isUnderline ?? false ? TextDecoration.underline : TextDecoration.none,
       ),
       textAlign: textAlign ?? defaultTextAlign,
       maxLines: maxLines,

@@ -1,6 +1,7 @@
 /// eチケットのデータモデル
 ///
-/// Supabase RPC関数から返される利用可能チケットと利用済みチケットのモデル
+/// Supabase RPC関数から返される利用可能チケットと利用済みチケットのモデル。
+library;
 
 /// 利用可能なeチケット
 ///
@@ -17,6 +18,20 @@ class AvailableTicket {
     this.discountType,
     this.discountValue,
   });
+
+  /// JSONからAvailableTicketを生成
+  factory AvailableTicket.fromJson(Map<String, dynamic> json) {
+    return AvailableTicket(
+      userTicketId: json['user_ticket_id'] as int,
+      userId: json['user_id'] as String,
+      ticketType: json['ticket_type'] as String,
+      expiredAt: DateTime.parse(json['expired_at'] as String),
+      ticketName: json['ticket_name'] as String,
+      imageUrl: json['image_url'] as String?,
+      discountType: json['discount_type'] as String?,
+      discountValue: json['discount_value'] as num?,
+    );
+  }
 
   /// ユーザーチケットID（user_ticketsテーブルのPK）
   final int userTicketId;
@@ -47,20 +62,6 @@ class AvailableTicket {
   /// - PROMOTION: 割引率(%) または 割引額(円)
   /// - SPECIAL_OFFER: 特別価格(円)
   final num? discountValue;
-
-  /// JSONからAvailableTicketを生成
-  factory AvailableTicket.fromJson(Map<String, dynamic> json) {
-    return AvailableTicket(
-      userTicketId: json['user_ticket_id'] as int,
-      userId: json['user_id'] as String,
-      ticketType: json['ticket_type'] as String,
-      expiredAt: DateTime.parse(json['expired_at'] as String),
-      ticketName: json['ticket_name'] as String,
-      imageUrl: json['image_url'] as String?,
-      discountType: json['discount_type'] as String?,
-      discountValue: json['discount_value'] as num?,
-    );
-  }
 
   /// AvailableTicketをJSON形式に変換
   Map<String, dynamic> toJson() {
@@ -117,6 +118,21 @@ class UsedTicket {
     this.discountValue,
   });
 
+  /// JSONからUsedTicketを生成
+  factory UsedTicket.fromJson(Map<String, dynamic> json) {
+    return UsedTicket(
+      userTicketId: json['user_ticket_id'] as int,
+      userId: json['user_id'] as String,
+      ticketType: json['ticket_type'] as String,
+      expiredAt: DateTime.parse(json['expired_at'] as String),
+      usedAt: DateTime.parse(json['used_at'] as String),
+      ticketName: json['ticket_name'] as String,
+      imageUrl: json['image_url'] as String?,
+      discountType: json['discount_type'] as String?,
+      discountValue: json['discount_value'] as num?,
+    );
+  }
+
   /// ユーザーチケットID（user_ticketsテーブルのPK）
   final int userTicketId;
 
@@ -149,21 +165,6 @@ class UsedTicket {
   /// - PROMOTION: 割引率(%) または 割引額(円)
   /// - SPECIAL_OFFER: 特別価格(円)
   final num? discountValue;
-
-  /// JSONからUsedTicketを生成
-  factory UsedTicket.fromJson(Map<String, dynamic> json) {
-    return UsedTicket(
-      userTicketId: json['user_ticket_id'] as int,
-      userId: json['user_id'] as String,
-      ticketType: json['ticket_type'] as String,
-      expiredAt: DateTime.parse(json['expired_at'] as String),
-      usedAt: DateTime.parse(json['used_at'] as String),
-      ticketName: json['ticket_name'] as String,
-      imageUrl: json['image_url'] as String?,
-      discountType: json['discount_type'] as String?,
-      discountValue: json['discount_value'] as num?,
-    );
-  }
 
   /// UsedTicketをJSON形式に変換
   Map<String, dynamic> toJson() {

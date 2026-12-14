@@ -1,17 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../constants/my_colors.dart';
 import '../../../../core/models/cart.dart';
 import '../../../../core/models/cart_detail.dart';
 import '../../../../core/models/mobile_order_history.dart';
 import '../../../../core/services/order_dialog_coordinator.dart';
-import '../../../../data/repository/cart.dart';
-import '../../../../services/auth_service.dart';
-import '../../../../services/mobile_order_pay/order_validation_service.dart';
+import '../../../../provider/service_providers.dart';
 import '../../../../services/mobile_order_pay/store/tab_favorite_stores_service.dart';
+import '../../../../services/mobile_order_pay/store/update_cart_service.dart';
 import '../../../../shared/widgets/headers/fixed_header.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../mobileorder_tab_container.dart';
@@ -114,12 +113,16 @@ class _ContentsState extends State<_Contents> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  MyCustomText(
-                    text: widget.orderHistory.storeName,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                  // 店舗名が長いときは、右のアイコンに押されないよう折り返す
+                  Expanded(
+                    child: MyCustomText(
+                      text: widget.orderHistory.storeName,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      softwrap: true,
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () {
                       // お気に入りの追加・削除
@@ -135,7 +138,17 @@ class _ContentsState extends State<_Contents> {
                 ],
               ),
               const SizedBox(height: 4),
-              Row(children: [MyCustomText(text: widget.orderHistory.storeAddress, fontSize: 14)]),
+              Row(
+                children: [
+                  Expanded(
+                    child: MyCustomText(
+                      text: widget.orderHistory.storeAddress,
+                      fontSize: 14,
+                      softwrap: true,
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 4),
             ],
           ),
@@ -275,13 +288,13 @@ class _ContentsState extends State<_Contents> {
 }
 
 ///再注文ボタン
-class _ReOrderButton extends StatelessWidget {
+class _ReOrderButton extends ConsumerWidget {
   const _ReOrderButton({required this.orderHistory});
 
   final MobileOrderHistory orderHistory;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return SizedBox(
       height: 60,
       width: 150,
@@ -290,41 +303,50 @@ class _ReOrderButton extends StatelessWidget {
         heroTag: null,
         onPressed: () async {
           try {
-            final supabase = Supabase.instance.client;
-            final authService = AuthService();
-            final cartRepository = CartRepository(supabase);
-            final validationService = OrderValidationService.getInstance();
+            final authService = ref.read(authServiceProvider);
+            final cartService = ref.read(cartServiceProvider);
+            final validationService = ref.read(orderValidationServiceProvider);
             final userId = authService.getUserId();
 
             // 注文時間外か判定する
             final validationResult = await validationService.validateStoreStatus(
               orderHistory.storeNumber,
             );
-            if (context.mounted) {
-              final shouldContinue = OrderDialogCoordinator.showValidationResultDialog(
-                context,
-                validationResult,
-              );
+            if (!context.mounted) {
+              return;
+            }
 
-              if (!shouldContinue) {
-                // 検証失敗 - ダイアログは既に表示され、ユーザーが閉じる
-                // 処理を中断
-                return;
-              }
+            final shouldContinue = OrderDialogCoordinator.showValidationResultDialog(
+              context,
+              validationResult,
+            );
+
+            if (!shouldContinue) {
+              // 検証失敗 - ダイアログは既に表示され、ユーザーが閉じる
+              // 処理を中断
+              return;
             }
 
             // カート情報の存在確認
-            final hasExistingCart = await cartRepository.getUserCart(userId) != null;
-            final hasCartDetails = await cartRepository.hasCartDetails(userId);
+            final hasExistingCart = await cartService.getUserCart(userId) != null;
+            final hasCartDetails = await cartService.hasCartDetails(userId);
+
+            if (!context.mounted) {
+              return;
+            }
 
             if (hasExistingCart || hasCartDetails) {
               // 既存カート情報がある場合は確認ダイアログを表示
-              if (context.mounted) {
-                askUpdateCurrentStoreAndProductDialog(context, orderHistory);
-              }
+              askUpdateCurrentStoreAndProductDialog(
+                context,
+                orderHistory,
+                authService: authService,
+                cartService: cartService,
+                validationService: validationService,
+              );
             } else {
               // カート情報がない場合は直接設定
-              await _setupReorder(cartRepository, userId, orderHistory);
+              await _setupReorder(cartService, userId, orderHistory);
               if (context.mounted) {
                 context.go(MobileOrderTabContainer.routeName);
               }
@@ -355,7 +377,7 @@ class _ReOrderButton extends StatelessWidget {
 
   /// 再注文のセットアップ処理
   Future<void> _setupReorder(
-    CartRepository cartRepository,
+    CartService cartService,
     String userId,
     MobileOrderHistory orderHistory,
   ) async {
@@ -365,7 +387,7 @@ class _ReOrderButton extends StatelessWidget {
       storeNumber: orderHistory.storeNumber,
       usage: orderHistory.usage,
     );
-    await cartRepository.upsertCart(cart);
+    await cartService.upsertCart(cart);
 
     // カート詳細情報の設定
     final cartDetails = orderHistory.items.asMap().entries.map((entry) {
@@ -382,6 +404,6 @@ class _ReOrderButton extends StatelessWidget {
       );
     }).toList();
 
-    await cartRepository.insertCartDetails(cartDetails);
+    await cartService.insertCartDetails(cartDetails);
   }
 }

@@ -360,8 +360,10 @@ archives/
 | ファイル | 役割 |
 |--------|------|
 | `supabase/migrations/20260319000003_create_trigger_export_to_storage_function.sql` | pg_net 有効化 + `trigger_export_archive_to_storage()` 関数 |
+| `supabase/migrations/20261011130000_add_secret_header_to_export_archive_trigger.sql` | 共有シークレットのヘッダー付与 + 実行権限を `service_role` のみに限定（Issue #979） |
 | `cron/export_to_storage.sql` | pg_cron スケジュール定義 |
 | `supabase/functions/exportArchiveToStorage/index.ts` | Edge Function 本体 |
+| `supabase/functions/exportArchiveToStorage/auth.ts` | 呼び出し元の検証（共有シークレットの照合・monitor / enforce） |
 
 #### デプロイ手順
 
@@ -371,6 +373,35 @@ archives/
 # CLI フラグは config.toml を上書きするため付けない。
 supabase functions deploy exportArchiveToStorage
 ```
+
+#### 呼び出し元の認証（Issue #979）
+
+この関数は `verify_jwt = false` で公開されるため、呼び出し元の検証は関数側で行う。
+`trigger_export_archive_to_storage()` が Vault の共有シークレットを `x-export-secret` ヘッダーで送り、
+関数の `EXPORT_ARCHIVE_SECRET` と照合する。月次のジョブを黙って止めないよう、段階的に切り替える。
+
+| モード | `EXPORT_ARCHIVE_AUTH_MODE` | 動作 |
+|---|---|---|
+| monitor | 未登録 または `monitor`（既定） | 検証の結果をログに残すだけで、リクエストは通す |
+| enforce | `enforce` | シークレットが一致しない・無いリクエストを 401 で拒否する |
+
+切り替え手順:
+
+1. **シークレットを登録する**（値は十分に長いランダム文字列。会話・コミット・ログに残さない）
+   - Vault（SQL Editor で一度だけ）: `SELECT vault.create_secret('<ランダムな値>', 'export_archive_secret');`
+   - GitHub Secrets: 同じ値を `EXPORT_ARCHIVE_SECRET` に登録する（`deploy-edge-functions.yml` が Edge Function の secret に同期する）
+2. **マイグレーションを適用し、関数をデプロイする**（`supabase db push` / main へのマージ）。この時点は monitor で、まだ何も拒否しない
+3. **動作確認**: 手動実行し、Edge Function のログで `auth_check` が `"verdict":"valid"` になることを確認する
+   - `SELECT public.trigger_export_archive_to_storage();`
+   - ログの `"wouldReject"` が出ていなければ、enforce にしても正規の呼び出しは拒否されない
+4. **enforce にする**: GitHub Secrets の `EXPORT_ARCHIVE_AUTH_MODE` に `enforce` を登録し、ワークフローを実行する（`workflow_dispatch`）
+5. **確認**: もう一度手動実行して 200 になること。シークレット無しの HTTP リクエストが 401 になること
+
+元に戻す場合: `EXPORT_ARCHIVE_AUTH_MODE` を `monitor` に**登録し直して**ワークフローを実行する。
+**シークレットを削除しただけでは Supabase 側の値は戻らない**（未登録の値は同期の対象外になるため）。
+
+シークレットを登録していない間（手順 1 の前）は、monitor のまま従来どおり動く。
+enforce にした状態で `EXPORT_ARCHIVE_SECRET` が未設定だと、検証できないため 500 を返して実行しない。
 
 #### 初回セットアップ（SQL Editor で一度だけ実行）
 

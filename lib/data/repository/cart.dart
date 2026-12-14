@@ -32,7 +32,7 @@ class CartRepository {
     );
     if (response.isNotEmpty) {
       final data = response.first;
-      return data['is_drive_thru_available'] == 1;
+      return data['is_drive_thru_available'] == true;
     }
     return false;
   }
@@ -64,5 +64,48 @@ class CartRepository {
         .eq('user_id', userId)
         .limit(1);
     return response.isNotEmpty;
+  }
+
+  /// カート詳細の全件取得
+  Future<List<Map<String, dynamic>>> getAllCartDetails() async {
+    return _supabase.from(Tables.cartsDetail).select();
+  }
+
+  /// カート内の商品の合計点数（各行の count の和）を取得
+  Future<int> getTotalItemCount(String userId) async {
+    final response = await _supabase.from(Tables.cartsDetail).select('count').eq('user_id', userId);
+    return response.fold<int>(0, (sum, row) => sum + ((row['count'] as int?) ?? 0));
+  }
+
+  /// 次に採番する item_index を取得
+  ///
+  /// (user_id, item_index) が主キーのため、件数ではなく最大値+1で採番する。
+  /// 件数で採番すると、途中の商品を削除した後の追加で主キーが重複する。
+  Future<int> getNextItemIndex(String userId) async {
+    final response = await _supabase
+        .from(Tables.cartsDetail)
+        .select('item_index')
+        .eq('user_id', userId)
+        .order('item_index', ascending: false)
+        .limit(1);
+    if (response.isEmpty) {
+      return 0;
+    }
+    final maxIndex = response.first['item_index'] as int?;
+    return maxIndex == null ? 0 : maxIndex + 1;
+  }
+
+  /// カート詳細に商品を追加
+  Future<void> insertCartDetail(CartDetail cartDetail) async {
+    await _supabase.from(Tables.cartsDetail).insert(cartDetail.toJson()).select().maybeSingle();
+  }
+
+  /// カート詳細から商品を削除
+  Future<void> deleteCartDetail(String userId, int itemIndex) async {
+    await _supabase
+        .from(Tables.cartsDetail)
+        .delete()
+        .eq('user_id', userId)
+        .eq('item_index', itemIndex);
   }
 }

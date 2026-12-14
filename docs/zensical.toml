@@ -60,6 +60,7 @@ nav = [
     { "UI・デザイン" = "development/ui-design.md" },
     { "主要機能" = "development/features.md" },
     { "Flutterパフォーマンス最適化ガイド" = "development/performance.md" },
+    { "ミューテーションテストの記録" = "development/mutation-baseline.md" },
   ]},
   { "サービス連携" = [
     { "Supabase" = "services/supabase.md" },
@@ -94,6 +95,9 @@ nav = [
     { "0010: データベース設計（構成・アクセス経路・運用・文書の置き場）" = "design/0010-database.md" },
     { "0011: 店舗側の注文一覧の見直しと、注文の詳細画面・受取済の記録" = "design/0011-store-order-detail.md" },
     { "0012: 管理者の MFA（認証アプリでの確認）" = "design/0012-admin-mfa.md" },
+    { "0013: 操作イベントログ（命名規則・パラメータ定義・主要操作の一覧）" = "design/0013-event-logging.md" },
+    { "0014: モバイルオーダーで e チケットを使い、会計の最後に割り引く" = "design/0014-eticket-mobile-order-discount.md" },
+    { "0015: e チケットの「店舗で使う」で、QR の表示画面を出す" = "design/0015-eticket-use-in-store-qr.md" },
   ]},
   { "アーキテクチャ" = [
     { "技術スタック概要" = "architecture/MEMORY.md" },

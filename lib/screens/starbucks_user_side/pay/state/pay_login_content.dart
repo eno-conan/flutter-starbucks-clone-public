@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:vector_graphics/vector_graphics_compat.dart';
 
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../components/add_card_section.dart';
 import '../components/fab_actions_section.dart';
@@ -24,7 +25,13 @@ class PayLoginedContents extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 15, vertical: 15),
               child: Row(
                 mainAxisAlignment: .end,
-                children: [MyCustomText(text: 'カード追加', textColor: Colors.green, fontSize: 18)],
+                children: [
+                  MyCustomText(
+                    text: 'カード追加',
+                    textColor: DesignTokens.colorSemanticActionPrimary,
+                    fontSize: 18,
+                  ),
+                ],
               ),
             ),
             _CustomScrollView(),
@@ -114,7 +121,7 @@ class _CurrentMoneyBalance extends StatelessWidget {
               children: [
                 const MyCustomText(
                   text: '残高更新',
-                  textColor: Colors.green,
+                  textColor: DesignTokens.colorSemanticActionPrimary,
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
                 ),

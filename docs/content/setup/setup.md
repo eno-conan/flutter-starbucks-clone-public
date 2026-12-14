@@ -4,7 +4,7 @@
 
 ### 必須要件
 
-- Flutter 3.47.8（FVM での管理を推奨）
+- Flutter 3.50.1（FVM での管理を推奨）
 - Dart >=3.10.0
 - Android Studio / Xcode
 - Firebase プロジェクト
@@ -107,7 +107,7 @@ fvm flutter build apk
 
 - `.vscode/settings.json` に、すでに FVM 設定が追加されている。
 - そのため、VS Code は自動的に FVM の Flutter SDK を使う。
-- **固定される Flutter バージョン**: `3.47.8`
+- **固定される Flutter バージョン**: `3.50.1`
 
 ## 依存関係管理
 
@@ -142,10 +142,9 @@ dependency_overrides:
 
 ## 各種シークレットの設定値
 
-??? info "シークレット一覧（17 件）"
+??? info "シークレット一覧（16 件）"
     | シークレット | 設定値 |
     |---|---|
-    | `SSL_SHA256_FINGER_PRINT` | App Distribution のドメインで、証明書発行時の SHA256 ハッシュ |
     | `ANTHROPIC_API_KEY` | `sk-xxx` |
     | `FIREBASE_APP_ID` | Firebase の APP ID |
     | `FIREBASE_HOSTING_DOMAIN` | `{APPID}.web.app` |

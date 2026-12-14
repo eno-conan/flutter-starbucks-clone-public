@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:vector_graphics/vector_graphics_compat.dart';
 
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 
 //未ログイン時の表示
@@ -31,7 +32,7 @@ class PayNotLoginedContents extends StatelessWidget {
               MyCustomText(text: 'ご利用にはログインが必要です', fontSize: 18),
               MyCustomText(
                 text: 'スターバックス カードを登録すると、レジでの支払い⼊⾦、その他便利な機能がご利用いただけます',
-                textColor: Color(0xFFA4A4A4),
+                textColor: DesignTokens.colorSemanticTextDisabled,
                 fontSize: 16,
                 softwrap: true,
               ),

@@ -66,11 +66,15 @@ class CountSelector extends StatelessWidget {
     required this.count,
     required this.minusCount,
     required this.plusCount,
+    this.canIncrement = true,
   });
 
   final int count;
   final VoidCallback minusCount;
   final VoidCallback plusCount;
+
+  /// false のとき「＋」を非活性にする（注文の点数の上限）
+  final bool canIncrement;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +89,11 @@ class CountSelector extends StatelessWidget {
         ),
         const Spacer(),
         IconButton(onPressed: minusCount, icon: Icon(Icons.do_disturb_on_outlined), iconSize: 28),
-        IconButton(onPressed: plusCount, icon: const Icon(Icons.add_circle_outline), iconSize: 28),
+        IconButton(
+          onPressed: canIncrement ? plusCount : null,
+          icon: const Icon(Icons.add_circle_outline),
+          iconSize: 28,
+        ),
       ],
     );
   }

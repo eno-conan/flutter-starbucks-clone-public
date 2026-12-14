@@ -23,7 +23,7 @@
 | Deploy Edge Functions | [`deploy-edge-functions.yml`](#deploy-edge-functionsyml) | main push / PR / 手動 | Supabase Edge Functionsの型チェック・テストとデプロイ |
 | Deploy Firebase Functions | [`deploy-firebase-functions.yml`](#deploy-firebase-functionsyml) | main push / PR / 手動 | Crashlyticsアラート→Issue変換のCloud Functionsデプロイ |
 | Deploy Firebase Hosting | [`deploy-firebase-hosting.yml`](#deploy-firebase-hostingyml) | main push / 手動 | assetlinks.jsonのデプロイとRP Origins同期 |
-| Deploy Order Assistant | [`deploy-order-assistant.yml`](#deploy-order-assistantyml) | main push / PR / 手動 | 会話注文サーバーのCloud Runデプロイ |
+| DB Push | [`db-push.yml`](#db-pushyml) | main push（マイグレーションの変更時） / 手動 | マイグレーションの本番 DB への適用 |
 | Schema Docs | [`schema-docs.yml`](#schema-docsyml) | PR / 手動 | テーブル定義書・ER図の更新漏れ検出 |
 | DB Tests (pgTAP) | [`pgtap.yml`](#pgtapyml) | PR（DB の変更時のみ） / 手動 | マイグレーション適用後の権限・RLS・RPC・トリガーの pgTAP テスト |
 | Migration Versions | [`migration-versions.yml`](#migration-versionsyml) | main push / PR / 手動 | マイグレーションの版（ファイル名の先頭の数字）の重複検出 |
@@ -57,7 +57,7 @@
     **主な処理内容:**
 
     1. **環境セットアップ**
-        - Flutter 3.47.8のインストール
+        - Flutter 3.50.1のインストール
         - Android SDKのセットアップ
         - 各種キャッシュの復元（依存関係、Gradle、Android SDK）
 
@@ -91,7 +91,7 @@
     - Firebase: `FIREBASE_APP_ID`, `FIREBASE_HOSTING_DOMAIN`, `CREDENTIAL_FILE_CONTENT`
     - Supabase: `SUPABASE_URL`, `SUPABASE_ANON_KEY`
     - Google認証: `GOOGLE_CLIENT_ID`, `GOOGLE_WEB_SERVER_CLIENT_ID`
-    - その他: `STARBUCKS_WEB_URL`, `SSL_SHA256_FINGER_PRINT`, `ORDER_ASSISTANT_URL`
+    - その他: `STARBUCKS_WEB_URL`, `ORDER_ASSISTANT_URL`
 
 
 ## `claude.yml`
@@ -230,20 +230,20 @@
     **トリガー条件:**
 
     - mainへのpush、PR、手動実行
-    - 対象パス: `lib/` `test/` `integration_test/` `server/` `tool/` `scripts/` `pubspec.yaml` `pubspec.lock` `analysis_options.yaml` `dart_test.yaml` `.fvm/` `.fvmrc` 自ワークフロー
+    - 対象パス: `lib/` `test/` `integration_test/` `tool/` `scripts/` `pubspec.yaml` `pubspec.lock` `analysis_options.yaml` `dart_test.yaml` `.fvm/` `.fvmrc` 自ワークフロー
 
     **主な処理内容:**
 
     1. `pubspec.yaml`の`environment.flutter`を基準にFlutterバージョンを決め、FVMの固定値（`.fvmrc`）と食い違えば失敗させてからSDKをセットアップ（Issue #947）
     2. `.env`と統合テスト用設定の生成、`flutter pub get`、`build_runner`
     3. `dart analyze --no-fatal-warnings`（静的解析）
-    4. `scripts/run-tests.sh`（単体/Widgetテスト）
-    5. `server/order_assistant`のテスト（`dart test`）
+    4. PRのときだけ、`lib/`の変更ファイルを`LAYOUT_CHANGED_FILES`に入れる。はみ出しの総当たりテストが無い画面を直したPRは、次のテストで失敗する（Issue #1397）
+    5. `scripts/run-tests.sh`（単体/Widgetテスト）
     6. テスト結果をジョブサマリーに出力し、レポートをArtifactsへアップロード
 
     **必要なGitHub Secrets:**
 
-    - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `STARBUCKS_WEB_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_WEB_SERVER_CLIENT_ID`, `FIREBASE_HOSTING_DOMAIN`, `SSL_SHA256_FINGER_PRINT`
+    - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `STARBUCKS_WEB_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_WEB_SERVER_CLIENT_ID`, `FIREBASE_HOSTING_DOMAIN`
 
 
 ## `deploy-edge-functions.yml`
@@ -266,8 +266,13 @@
     3. `deploy`ジョブ（PR以外、`check`ジョブの成功後）:
         - 必須Secretsの存在確認
         - デプロイ対象の決定（変更された関数のみ。`config.toml`が変わったとき、および手動実行は全関数）
+            - 変更された関数のディレクトリ名は、英数字・`_`・`-`だけを許し、先頭は英数字か`_`に限る。ほかの文字（空白・`"`・`$`・バッククォート・改行など）を含む名前や、先頭が`-`の名前（`--no-verify-jwt`のようにフラグとして渡るため）があれば、コマンドを実行する前に`::error::`で失敗する（Issue #1252）。`.vscode`のような`.`始まりのディレクトリも対象で、デプロイ全体が止まる
+            - 差分の取得（`git diff`）に失敗したときも、スキップせずに失敗する
+            - 関数のディレクトリごと削除された関数は、デプロイ対象から外す（存在しない名前を`deploy`に渡して失敗するのを避ける。Supabase 側の関数は消えない）
         - Edge Functionのsecretを GitHub Secrets から同期
         - デプロイ（`--no-verify-jwt`は使わない。`verify_jwt`は`config.toml`を唯一の正とする）。`supabase functions deploy`が`deno.lock`を読むかは未確認（公式ドキュメントに記載なし）
+            - ステップの出力（対象の関数名・理由）は、`run`へ`${{ }}`で直接展開せず、`env:`経由で渡す
+            - 対象の関数名は、デプロイの直前にも同じ形かを検査する（多層防御）
 
     !!! warning "secretはGitHub Secretsを正とする"
 
@@ -306,47 +311,38 @@
     - `FIREBASE_FUNCTIONS_DEPLOY_SERVICE_ACCOUNT_JSON`（Hosting用とは別の、Cloud Functionsのデプロイ権限を持つサービスアカウント）
 
 
-## `deploy-order-assistant.yml`
-- 会話注文の発話解釈サーバー（`server/order_assistant`）をCloud Runにソースデプロイします（Issue #998）。
+## `db-push.yml`
+- `main` に入ったマイグレーションを、本番の DB へ適用します（Issue #1388）。
 
-??? info "詳細（トリガー・処理内容・Secrets）"
+!!! warning "マイグレーションを含む PR のマージは、本番適用になる"
+    - 承認ゲートは無い。事前の確認（マイグレーション冒頭の SQL など）は、マージの前に済ませる。
+    - 未適用のマイグレーションは、版の順にまとめて適用される。
+    - dry-run は SQL を実行しない。本番との差異は、適用の失敗として、マージ後に分かる。
+
+??? info "詳細（トリガー・入力・処理内容・Secrets）"
 
     **トリガー条件:**
 
-    - mainへのpush、PR、手動実行
-    - 対象パス: `server/order_assistant/**`, 自ワークフロー
+    - mainへのpush（対象パス: `supabase_schema/supabase/migrations/**`。自ワークフローは含めない）
+    - 手動実行（`main` のみ）
+    - PRでは動かさない（本番の認証情報を渡さない）
+
+    **実行時の入力:**
+
+    | 入力 | 既定 | 説明 |
+    |---|---|---|
+    | `apply` | false | 手動実行で本番へ適用する。false なら dry-run だけ |
 
     **主な処理内容:**
 
-    1. `test`ジョブ（PRでも実行）: `dart format`、`dart analyze`、`dart test`
-    2. `deploy`ジョブ（PR以外）: Google Cloud認証 → `Dockerfile`をCloud Buildでビルドして`order-assistant`サービスへデプロイ（リージョン`asia-northeast1`）→ サービスURLを表示
-
-    **公開範囲:**
-
-    - Cloud Run の IAM 認証は使わない（`--allow-unauthenticated`）。
-    - サーバー側で、Supabase のアクセストークンを検証する。
+    1. 必要な Secrets が登録されているかを確認
+    2. `supabase link` で本番プロジェクトに接続
+    3. `supabase db push --remote --dry-run` で、適用予定の一覧をログに出す
+    4. `supabase db push --remote` で適用（main への push か、`apply` が true のとき。`--skip-vault` で、Vault の値は書き換えない）
 
     **必要なGitHub Secrets:**
 
-    - `ORDER_ASSISTANT_DEPLOY_SERVICE_ACCOUNT_JSON`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`
-    - Gemini APIキーはGitHub Secretsではなく、Google Cloud Secret Manager（`order-assistant-gemini-api-key`）に登録する
-
-    **サーバーの任意の環境変数（ローカル確認用）:**
-
-    | 名前 | 既定 | 内容 |
-    |---|---|---|
-    | `RATE_LIMIT_MAX` | `20` | 利用者ごとの1分あたりの上限回数。1以上の整数のみ有効で、0・負数・数値以外は既定値に戻る |
-
-    - このワークフローでは設定しない。本番（Cloud Run）は常に既定の20回で動く
-    - 上限超過（429）の確認で Gemini の呼び出しを減らすためだけに、ローカルで小さくする（例: `3`）。`server/order_assistant/.env` に書くか、起動時に渡す
-    - `tool/check_server.sh --rate-limit` はサーバーと**同じ値**の `RATE_LIMIT_MAX` を必須とする（未設定だと失敗する）。有効な発話で最大 `RATE_LIMIT_MAX + 1` 回呼び、429 が出た時点で止める
-
-    ```bash
-    # サーバー側
-    RATE_LIMIT_MAX=3 dart run bin/server.dart
-    # 確認側（別ターミナル）
-    RATE_LIMIT_MAX=3 bash tool/check_server.sh --rate-limit
-    ```
+    - `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD`
 
 
 ## `schema-docs.yml`

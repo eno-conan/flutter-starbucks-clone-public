@@ -88,7 +88,7 @@ Transform.scale(
 
 #### ラベル仕様
 - **メインテキスト**: 「以下の利用規約に同意する」（フォントサイズ: 16）
-- **リンクテキスト**: 「My Starbucks利用規約」（フォントサイズ: 16、色: `Colors.green`）
+- **リンクテキスト**: 「My Starbucks利用規約」（フォントサイズ: 16、色: `DesignTokens.colorSemanticActionPrimary`）
 
 ### 3.3 送信ボタン（_ButtonSendEmail）
 
@@ -96,7 +96,7 @@ Transform.scale(
 ```dart
 FilledButton(
   style: FilledButton.styleFrom(
-    backgroundColor: isFormValid ? MyColors.greenButton : Color(0xFF999999),
+    backgroundColor: isFormValid ? MyColors.greenButton : DesignTokens.colorSemanticTextDisabled,
     minimumSize: const Size(0, 60),
     padding: const EdgeInsets.symmetric(horizontal: 25),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
@@ -108,7 +108,7 @@ FilledButton(
 - **パディング**: 水平25px
 - **角丸**: 30px
 - **有効時背景色**: `MyColors.greenButton`
-- **無効時背景色**: `Color(0xFF999999)`
+- **無効時背景色**: `DesignTokens.colorSemanticTextDisabled`（`#A4A4A4`）
 - **テキスト**: 「送信する」（白色、フォントサイズ: 18、ウェイト: 500）
 
 ## 4. 状態管理とUI連動
@@ -207,9 +207,9 @@ SafeArea(child: Column(children: const [_Header(), _Form()]))
 |------|------|-------------|
 | フォーカス・ボーダー | MyColors.greenText | 定義済み |
 | ボタン背景 | MyColors.greenButton | 定義済み |
-| 無効ボタン | Color(0xFF999999) | グレー |
+| 無効ボタン | DesignTokens.colorSemanticTextDisabled | `#A4A4A4` |
 | エラーテキスト | Colors.red | 赤 |
-| リンクテキスト | Colors.green | 緑 |
+| リンクテキスト | DesignTokens.colorSemanticActionPrimary | `#00754A` |
 
 ### 8.2 アクセシビリティ
 - **コントラスト比**: WCAG AAA準拠

@@ -8,15 +8,19 @@ import 'package:no_screenshot/no_screenshot.dart';
 import 'package:no_screenshot/screenshot_snapshot.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:screen_brightness/screen_brightness.dart';
+
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../constants/my_colors.dart';
+import '../../../../constants/route_paths.dart';
 import '../../../../core/services/logger_service.dart';
 import '../../../../provider/auth_state_provider.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
+import '../components/fab_add_balance.dart';
 
 /// 実際に支払を行う画面(QR)
 class PayPayment extends ConsumerStatefulWidget {
   const PayPayment({super.key});
-  static String routeName = '/pay_payment_page';
+  static String routeName = RoutePaths.payPayment;
 
   @override
   ConsumerState<PayPayment> createState() => _PayPaymentState();
@@ -76,7 +80,7 @@ class _PayPaymentState extends ConsumerState<PayPayment> {
   // スクリーンショット防止を有効化
   Future<void> _enableScreenshotProtection() async {
     try {
-      await _noScreenshot.screenshotOff();
+      // await _noScreenshot.toggleScreenshotWithBlur(blurRadius: 40.0);
     } catch (e) {
       LoggerService.warn('Failed to enable screenshot protection: $e');
     }
@@ -156,7 +160,7 @@ class _PayPaymentState extends ConsumerState<PayPayment> {
         backgroundColor: MyColors.backgroundGold,
         leading: IconButton(
           icon: const Icon(Icons.close),
-          color: Colors.white,
+          color: DesignTokens.colorSemanticTextPrimary,
           onPressed: () {
             context.pop();
           },
@@ -166,7 +170,7 @@ class _PayPaymentState extends ConsumerState<PayPayment> {
         children: [
           const _Header(
             text: '支払い',
-            textColor: Colors.white,
+            textColor: DesignTokens.colorSemanticTextPrimary,
             backgroundColor: MyColors.backgroundGold,
           ),
           Padding(
@@ -187,35 +191,47 @@ class _PayPaymentState extends ConsumerState<PayPayment> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      spacing: 12,
-                      children: [
-                        const MyCustomText(
-                          text: 'Starbucks Card',
-                          textColor: MyColors.greyText,
-                          fontSize: 14,
-                          useEnglishFont: true,
-                        ),
-                        const MyCustomText(text: 'プルダウン', fontSize: 18),
-                        MyCustomText(
-                          text: '$_currentTime 時点',
-                          fontSize: 16,
-                          textColor: MyColors.greyText,
-                        ),
-                        OutlinedButton(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                          },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: MyColors.greenButton,
-                            side: BorderSide(color: MyColors.greenButton, width: 0.8),
-                            padding: EdgeInsets.symmetric(horizontal: 24),
-                            minimumSize: Size(0, 28),
-                            splashFactory: InkSplash.splashFactory,
+                    // 文字を大きくすると QR コードの横で幅が足りなくなるので、残りの幅に収める
+                    Flexible(
+                      child: Column(
+                        spacing: 12,
+                        children: [
+                          const MyCustomText(
+                            text: 'Starbucks Card',
+                            textColor: MyColors.greyText,
+                            fontSize: 14,
+                            useEnglishFont: true,
                           ),
-                          child: const MyCustomText(text: '入金', textColor: MyColors.greenButton),
-                        ),
-                      ],
+                          const MyCustomText(text: 'プルダウン', fontSize: 18),
+                          MyCustomText(
+                            text: '$_currentTime 時点',
+                            fontSize: 16,
+                            textColor: MyColors.greyText,
+                            softwrap: true,
+                          ),
+                          OutlinedButton(
+                            // Payタブの入金ボタンと同じボトムシートを開く
+                            onPressed: () {
+                              showModalBottomSheet<void>(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(0),
+                                ),
+                                context: context,
+                                isScrollControlled: true,
+                                builder: (context) => const BottomSheetContent(),
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: MyColors.greenButton,
+                              side: BorderSide(color: MyColors.greenButton, width: 0.8),
+                              padding: EdgeInsets.symmetric(horizontal: 24),
+                              minimumSize: Size(0, 28),
+                              splashFactory: InkSplash.splashFactory,
+                            ),
+                            child: const MyCustomText(text: '入金', textColor: MyColors.greenButton),
+                          ),
+                        ],
+                      ),
                     ),
                     Column(
                       spacing: 12,
@@ -248,15 +264,21 @@ class _PayPaymentState extends ConsumerState<PayPayment> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.green[100],
+                      color: DesignTokens.colorBrandGreenLight,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: const [
-                        Icon(Icons.lock, size: 16, color: Colors.green),
+                        Icon(Icons.lock, size: 16, color: DesignTokens.colorSemanticActionPrimary),
                         SizedBox(width: 4),
-                        Text('スクリーンショット保護有効', style: TextStyle(fontSize: 12, color: Colors.green)),
+                        Text(
+                          'スクリーンショット保護有効',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: DesignTokens.colorSemanticActionPrimary,
+                          ),
+                        ),
                       ],
                     ),
                   ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../constants/my_colors.dart';
 import '../../../../core/models/store_mobile_order.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
@@ -157,11 +158,11 @@ class _TabControllerWidgetState extends State<_TabControllerWidget>
               indicatorWeight: 2.5,
               indicatorAnimation: TabIndicatorAnimation.linear,
               indicatorSize: TabBarIndicatorSize.tab, //これだ！（端っこまでIndicator表示）
-              indicatorColor: Colors.green,
+              indicatorColor: DesignTokens.colorSemanticActionPrimary,
               labelColor: Colors.black,
               labelStyle: TextStyle(fontWeight: FontWeight.bold),
               unselectedLabelStyle: TextStyle(fontWeight: FontWeight.normal),
-              unselectedLabelColor: Color(0xFF848484),
+              unselectedLabelColor: DesignTokens.colorSemanticTextMuted,
               padding: .all(0),
               tabAlignment: size.width > 600 ? TabAlignment.center : TabAlignment.start,
               tabs: const [

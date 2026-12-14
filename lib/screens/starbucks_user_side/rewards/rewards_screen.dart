@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/my_colors.dart';
-import '../../../constants/supabase_rpcs.dart';
-import '../../../core/services/logger_service.dart';
-import '../../../services/home/star_points_cache_service.dart';
 import '../../../shared/widgets/headers/fixed_header.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
 import '../../../shared/widgets/wrap_sliver_to_box_adapter.dart';
@@ -67,46 +64,8 @@ class _StarRewardPageScrollSection extends StatelessWidget {
 }
 
 /// スターリワード交換ボタン
-class _ExchangeStarRewardButton extends StatefulWidget {
+class _ExchangeStarRewardButton extends StatelessWidget {
   const _ExchangeStarRewardButton();
-
-  @override
-  State<_ExchangeStarRewardButton> createState() => _ExchangeStarRewardButtonState();
-}
-
-class _ExchangeStarRewardButtonState extends State<_ExchangeStarRewardButton> {
-  double _starPoints = 0;
-  final StarPointsCacheService _starPointscacheService = StarPointsCacheService();
-
-  @override
-  void initState() {
-    super.initState();
-    _loadData();
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-  }
-
-  Future<void> _loadData() async {
-    try {
-      // スターポイント数を取得（キャッシュがあればキャッシュから）
-      final double fetchedStarPoints = await _starPointscacheService.getDataViaFunction(
-        Rpcs.getTotalPointsWithExpirationFlagZero,
-        isForceIgnoreCache: true,
-      );
-      if (mounted) {
-        setState(() {
-          _starPoints = fetchedStarPoints;
-        });
-      }
-    } catch (e) {
-      if (e is PostgrestException) {}
-      // エラー処理
-      LoggerService.warn('Error loading products: $e');
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -116,12 +75,8 @@ class _ExchangeStarRewardButtonState extends State<_ExchangeStarRewardButton> {
         child: Row(
           children: [
             FilledButton(
-              onPressed: () {
-                context.push(
-                  '/home/tab1/${ExchangeStarReward.routeName}',
-                  extra: {'starPoints': _starPoints},
-                );
-              },
+              // 保有スターは、交換画面が自分で取得する
+              onPressed: () => context.push(ExchangeStarReward.routeName),
               style: FilledButton.styleFrom(
                 backgroundColor: MyColors.relatedRewardsHeaderColor,
                 padding: EdgeInsets.symmetric(horizontal: 15),
@@ -145,12 +100,12 @@ class _MessageGetStar extends StatelessWidget {
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
       child: ColoredBox(
-        color: Color(0xFFF9F1E4),
+        color: DesignTokens.colorSemanticRewardSurface,
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: 10),
           child: Row(
             mainAxisAlignment: .center,
-            children: const [MyCustomText(text: 'お買い物54円(税込)あたり、starが1つたまります。', fontSize: 12)],
+            children: const [MyCustomText(text: 'お買い物60円(税込)あたり、starが1つたまります。', fontSize: 12)],
           ),
         ),
       ),
@@ -174,7 +129,7 @@ class _ExpirationStarSectionTitle extends StatelessWidget {
               text: '保有Starの有効期限',
               fontSize: 14,
               fontWeight: FontWeight.bold,
-              textColor: Color(0xFF6D6D6D),
+              textColor: DesignTokens.colorSemanticTextSecondary,
             ),
             RewardsIconDialogExpiration(),
           ],
@@ -200,13 +155,11 @@ class _MemberStatusSectionTitle extends StatelessWidget {
               text: '会員ステータス',
               fontSize: 14,
               fontWeight: FontWeight.bold,
-              textColor: Color(0xFF6D6D6D),
+              textColor: DesignTokens.colorSemanticTextSecondary,
             ),
             GestureDetector(
               onTap: () {
-                context.go('/home/tab1/${Rewards.routeName}/${StarRewardMemberStatus.routeName}');
-                // final fullPath = RouteFinder.getFullPath(StarRewardMemberStatus.routeName);
-                // context.push(fullPath.join());
+                context.push('${Rewards.routeName}/${StarRewardMemberStatus.routeName}');
               },
               child: Icon(Icons.info_outline),
             ),

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:vector_graphics/vector_graphics_compat.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/my_colors.dart';
 import '../../../shared/helpers/launch_url.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
@@ -34,7 +35,7 @@ class MobileOrderGuestContent extends StatelessWidget {
               const MyCustomText(
                 text:
                     'Mobile Order & Payは事前に注文と決済を行い、店舗で商品を受け取れるサービスです\n登録済みスターバックス カードでのお支払いで、Starがたまります',
-                textColor: Color(0xFFA4A4A4),
+                textColor: DesignTokens.colorSemanticTextDisabled,
                 fontSize: 16,
                 softwrap: true,
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../constants/design_tokens.g.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
 
 /// 利用可能なチケットがない場合のメッセージ表示
@@ -14,7 +15,7 @@ class NoAvaiableETicketMessage extends StatelessWidget {
       spacing: 5,
       children: [
         const MyCustomText(text: 'チケットはありません', fontSize: 18),
-        MyCustomText(text: subMessage, textColor: Color(0xFF8B8B8B)),
+        MyCustomText(text: subMessage, textColor: DesignTokens.colorSemanticTextMuted),
       ],
     );
   }

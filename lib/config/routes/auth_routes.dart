@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import '../../screens/starbucks_store_side/mobileorder/orders.dart';
 import '../../screens/starbucks_user_side/signin/login.dart';
 import '../../screens/starbucks_user_side/signup/signup.dart';
 import '../../screens/starbucks_user_side/signup/signup_completion.dart';
@@ -48,10 +49,34 @@ final class AuthRoutes {
     GoRoute(
       path: LoginPage.routeName,
       builder: (context, state) {
-        return const LoginPage();
+        final redirectTo = resolveLoginRedirect(
+          state.uri.queryParameters[LoginPage.redirectQueryKey],
+        );
+        // 遷移先が許可されている（= 店舗側から来た）ときは、Google ログインを出さず、
+        // タイトルを「店舗ログイン」にする（会員側と同じ画面を使うため、区別を出す）
+        final isStoreSide = redirectTo != null;
+        return LoginPage(
+          redirectTo: redirectTo,
+          showGoogleLogin: !isStoreSide,
+          title: isStoreSide ? LoginPage.storeSideTitle : LoginPage.defaultTitle,
+        );
       },
     ),
   ];
+
+  /// ログイン後に戻ってよい遷移先。ここに無いパスは受け付けない。
+  ///
+  /// 理由: クエリパラメータは外から書き換えられるため、任意のパスへ遷移させない。
+  static final Set<String> _allowedLoginRedirects = {StoreSideOrderList.routeName};
+
+  /// クエリパラメータの値を、許可された遷移先に絞る。許可されていなければ null（ホームへ進む）。
+  @visibleForTesting
+  static String? resolveLoginRedirect(String? requested) {
+    if (requested == null || !_allowedLoginRedirects.contains(requested)) {
+      return null;
+    }
+    return requested;
+  }
 
   /// 画面遷移アニメーション:下から上へスライドイン
   static CustomTransitionPage<void> _buildPageWithAnimationFromBottomToTop(Widget page) {

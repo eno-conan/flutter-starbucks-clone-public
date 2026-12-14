@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../constants/my_colors.dart';
+import '../../../../shared/widgets/dialogs/app_dialog.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import 'custom_dropdown.dart';
 import 'loading_overlay.dart';
@@ -189,20 +190,12 @@ class _BottomSheetContentState extends State<BottomSheetContent> {
   // Removed _buildDropdownDecoration method as it's no longer used
 
   // 疑似的な入金処理
-  void _showDepositSuccessDialog(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('入金完了'),
-        content: Text('$_depositAmount の入金が正常に処理されました。'),
-        actions: [
-          TextButton(
-            onPressed: () => {Navigator.of(context).pop(), LoadingOverlay.hide(context)},
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _showDepositSuccessDialog(BuildContext context) async {
+    await showAppAlertDialog(context, title: '入金完了', message: '$_depositAmount の入金が正常に処理されました。');
+    if (!context.mounted) {
+      return;
+    }
+    LoadingOverlay.hide(context);
   }
 
   /// パスワード入力のダイアログ表示
@@ -228,15 +221,11 @@ class _BottomSheetContentState extends State<BottomSheetContent> {
                   decoration: InputDecoration(
                     labelText: 'パスワード',
                     border: UnderlineInputBorder(),
-                    focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: MyColors.loginFormField),
-                    ),
                     suffixIcon: GestureDetector(
                       onTap: _togglePasswordView,
                       child: Icon(_isHiddenPassword ? Icons.visibility : Icons.visibility_off),
                     ),
                   ),
-                  cursorColor: MyColors.loginFormField,
                   obscureText: _isHiddenPassword,
                   validator: (value) {
                     if (value == null || value.isEmpty) {

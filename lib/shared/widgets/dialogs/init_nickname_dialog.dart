@@ -3,17 +3,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../constants/my_colors.dart';
-import '../../../constants/supabase_tables.dart';
 import '../../../core/models/user_nickname.dart';
+import '../../../data/repository/nickname_repository.dart';
 import '../texts/my_custom_text.dart';
 
 /// タブ切り替え時に表示するニックネーム登録ダイアログ
-void showInitNickNameModal(
+///
+/// ダイアログが閉じられると完了する Future を返す。
+Future<void> showInitNickNameModal(
   BuildContext context, {
   VoidCallback? onNicknameUpdated,
   VoidCallback? onDontShowAgainChecked,
+  required NicknameRepository nicknameRepository,
+  required SupabaseClient supabaseClient,
 }) {
-  showDialog<void>(
+  return showDialog<void>(
     context: context,
     barrierDismissible: false,
     barrierColor: Colors.black54,
@@ -21,23 +25,31 @@ void showInitNickNameModal(
       return _TabSwitchNickNameDialog(
         onNicknameUpdated: onNicknameUpdated,
         onDontShowAgainChecked: onDontShowAgainChecked,
+        nicknameRepository: nicknameRepository,
+        supabaseClient: supabaseClient,
       );
     },
   );
 }
 
 class _TabSwitchNickNameDialog extends StatefulWidget {
-  const _TabSwitchNickNameDialog({this.onNicknameUpdated, this.onDontShowAgainChecked});
+  const _TabSwitchNickNameDialog({
+    this.onNicknameUpdated,
+    this.onDontShowAgainChecked,
+    required this.nicknameRepository,
+    required this.supabaseClient,
+  });
 
   final VoidCallback? onNicknameUpdated;
   final VoidCallback? onDontShowAgainChecked;
+  final NicknameRepository nicknameRepository;
+  final SupabaseClient supabaseClient;
 
   @override
   State<_TabSwitchNickNameDialog> createState() => _TabSwitchNickNameDialogState();
 }
 
 class _TabSwitchNickNameDialogState extends State<_TabSwitchNickNameDialog> {
-  final SupabaseClient _supabase = Supabase.instance.client;
   final TextEditingController _controller = TextEditingController();
   bool _isLoading = false;
   bool _dontShowAgain = false;
@@ -97,13 +109,13 @@ class _TabSwitchNickNameDialogState extends State<_TabSwitchNickNameDialog> {
     });
 
     try {
-      final userId = _supabase.auth.currentUser?.id;
+      final userId = widget.supabaseClient.auth.currentUser?.id;
       if (userId == null) {
         throw Exception('ユーザーが認証されていません');
       }
 
       final userNickname = UserNickname(userId: userId, nickName: nickname);
-      await _supabase.from(Tables.userNickname).upsert(userNickname.toJson()).select().single();
+      await widget.nicknameRepository.upsertNickname(userNickname);
 
       if (mounted) {
         Navigator.of(context).pop(); // ダイアログを閉じる
@@ -151,15 +163,13 @@ class _TabSwitchNickNameDialogState extends State<_TabSwitchNickNameDialog> {
     });
   }
 
-  /// チェックボックスのデバウンス処理
+  /// チェックボックスの変更を即時に反映する
+  ///
+  /// テキスト入力のデバウンスとタイマーを共有すると、チェック直後の入力や
+  /// 「登録せずに利用」のタップで反映が取り消されるため、デバウンスしない。
   void _onCheckboxChanged(bool? value) {
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 100), () {
-      if (mounted) {
-        setState(() {
-          _dontShowAgain = value ?? false;
-        });
-      }
+    setState(() {
+      _dontShowAgain = value ?? false;
     });
   }
 
@@ -189,7 +199,6 @@ class _TabSwitchNickNameDialogState extends State<_TabSwitchNickNameDialog> {
                   controller: _controller,
                   maxLength: 10,
                   onChanged: _onTextChanged,
-                  cursorColor: MyColors.greenButton,
                   decoration: InputDecoration(
                     filled: true,
                     fillColor: Colors.grey[300],
@@ -245,9 +254,12 @@ class _TabSwitchNickNameDialogState extends State<_TabSwitchNickNameDialog> {
                 ),
               ),
               const SizedBox(height: 24),
-              Row(
+              // 横に入らないときは縦に並べる（#1397）
+              OverflowBar(
                 spacing: 10,
-                mainAxisAlignment: MainAxisAlignment.end,
+                overflowSpacing: 8,
+                alignment: MainAxisAlignment.end,
+                overflowAlignment: OverflowBarAlignment.end,
                 children: [
                   OutlinedButton(
                     onPressed: _isLoading ? null : _useWithoutRegistration,

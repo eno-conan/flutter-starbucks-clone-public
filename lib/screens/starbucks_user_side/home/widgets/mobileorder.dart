@@ -1,41 +1,67 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../../constants/supabase_rpcs.dart';
-import '../../../../constants/supabase_tables.dart';
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../core/models/awaiting_pickup_mobileorder.dart';
-import '../../../../core/models/mobile_order_history.dart';
 import '../../../../core/services/logger_service.dart';
+import '../../../../provider/auth_state_provider.dart';
+import '../../../../provider/repository_providers.dart';
+import '../../../../provider/supabase_client_provider.dart';
 import '../../../../shared/widgets/dialogs/error_dialog.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../../mobile_order_pay/mobileorder_tab_container.dart';
 import '../../mobile_order_pay/tab_histories/histories_detail.dart';
 
-const Color grey500 = Color(0xFF9E9E9E);
-
 ///Section:モバイルオーダー
-class HomeMobileOrderSection extends StatefulWidget {
+class HomeMobileOrderSection extends ConsumerStatefulWidget {
   const HomeMobileOrderSection({super.key});
 
   @override
-  State<HomeMobileOrderSection> createState() => _HomeMobileOrderSectionState();
+  ConsumerState<HomeMobileOrderSection> createState() => _HomeMobileOrderSectionState();
 }
 
-class _HomeMobileOrderSectionState extends State<HomeMobileOrderSection> {
+class _HomeMobileOrderSectionState extends ConsumerState<HomeMobileOrderSection> {
   bool isLoading = true;
   AwaitingPickupOrder awaitingPickupOrders = AwaitingPickupOrder.empty();
+
+  // 表示の対象になっているユーザー ID。読み込み中に ID が変わったとき、古い結果を捨てる判定に使う
+  String? _currentUserId;
 
   @override
   void initState() {
     super.initState();
-    _loadData();
+    // ユーザー ID が変わったときだけ読み直す（tokenRefreshed は ID が同じなので読み直さない）。
+    // 選ぶ値の意味: null = 認証状態がまだ分からない（読み込み中。何もせず空の枠のまま）、
+    // '' = 未ログイン、それ以外 = ログイン済みのユーザー ID。
+    // 初回にすでにログイン済みなら 1 回読み、未ログインなら問い合わせずに空表示にする（#1303）。
+    ref.listenManual(
+      authStateProvider.select((auth) => auth.hasValue ? (auth.value?.id ?? '') : null),
+      (previous, userId) {
+        if (userId != null) {
+          _onUserChanged(userId);
+        }
+      },
+      fireImmediately: true,
+    );
+  }
+
+  void _onUserChanged(String userId) {
+    _currentUserId = userId;
+    if (userId.isEmpty) {
+      setState(() {
+        awaitingPickupOrders = AwaitingPickupOrder.empty();
+        isLoading = false;
+      });
+      return;
+    }
+    _loadData(userId);
   }
 
   // データを読み込む
-  Future<void> _loadData() async {
+  Future<void> _loadData(String userId) async {
     setState(() {
+      awaitingPickupOrders = AwaitingPickupOrder.empty();
       isLoading = true;
     });
 
@@ -46,20 +72,13 @@ class _HomeMobileOrderSectionState extends State<HomeMobileOrderSection> {
       final now = DateTime.now();
       final yesterday = DateTime(now.year, now.month, now.day);
 
-      // provided_status が 0 のデータを登録日時の降順で最新1件取得
-      final supabase = Supabase.instance.client;
-      final response = await supabase
-          .from(Tables.orders)
-          .select('''
-            pickup_number,
-            created_at,
-            stores(store_name)
-          ''')
-          .eq('provided_status', 0)
-          .order('created_at', ascending: false)
-          .limit(1);
-
-      final orders = response.map((item) => AwaitingPickupOrder.fromJson(item)).toList();
+      // provided_status が pending（未受付）のデータを登録日時の降順で最新1件取得
+      final latestOrder = await ref.read(orderRepositoryProvider).getLatestAwaitingOrder();
+      // 読み込み中に画面が閉じた・ユーザーが変わったときは、古い結果で上書きしない
+      if (!mounted || _currentUserId != userId) {
+        return;
+      }
+      final orders = latestOrder != null ? [latestOrder] : <AwaitingPickupOrder>[];
 
       setState(() {
         // 最新データが昨日より古い場合は表示しない
@@ -77,6 +96,9 @@ class _HomeMobileOrderSectionState extends State<HomeMobileOrderSection> {
       });
     } catch (error) {
       LoggerService.warn('モバイルオーダー情報の取得に失敗しました', error);
+      if (!mounted || _currentUserId != userId) {
+        return;
+      }
       setState(() {
         isLoading = false;
       });
@@ -105,7 +127,7 @@ class _HasOrder extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(color: Colors.black87),
         child: InkWell(
-          splashColor: Color(0x30f010f0),
+          splashColor: DesignTokens.colorSemanticStateSplash,
           onTap: () => {},
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
@@ -119,7 +141,7 @@ class _HasOrder extends StatelessWidget {
                     // タイトルテキスト
                     const MyCustomText(
                       text: 'MOBILE ORDER & PAY',
-                      textColor: grey500,
+                      textColor: DesignTokens.colorSemanticTextDisabled,
                       useEnglishFont: true,
                     ),
                     const SizedBox(height: 12.0),
@@ -174,7 +196,7 @@ class _ButtonCheckOrder extends ConsumerWidget {
     return FilledButton(
       onPressed: () async {
         // 注文詳細画面へ遷移
-        await _navigateToOrderDetail(context);
+        await _navigateToOrderDetail(context, ref);
       },
       style: FilledButton.styleFrom(
         backgroundColor: Colors.white,
@@ -186,46 +208,36 @@ class _ButtonCheckOrder extends ConsumerWidget {
   }
 
   /// 注文詳細画面へ遷移
-  Future<void> _navigateToOrderDetail(BuildContext context) async {
+  Future<void> _navigateToOrderDetail(BuildContext context, WidgetRef ref) async {
     try {
-      // 受取番号を使用してフルオーダー情報を取得
-      final supabase = Supabase.instance.client;
-      final userId = supabase.auth.currentUser?.id;
+      final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
 
       if (userId == null) {
-        // ログインしていない場合は従来の動作（タブ切り替え）
         if (context.mounted) {
           showErrorDialog(context, 'ログインが必要です。');
         }
         return;
       }
 
-      // 受取番号を使用してフルオーダー情報を取得
-      final response = await supabase.rpc<List<Map<String, dynamic>>>(
-        Rpcs.getUserOrders,
-        params: {'p_user_id': userId},
-      );
+      // Repository経由でユーザーの注文一覧を取得
+      final orders = await ref.read(orderRepositoryProvider).getUserOrders(userId);
 
-      if (response.isNotEmpty) {
-        // 注文情報が見つかった場合
-        final orderHistory = MobileOrderHistory.fromJson(response[0]);
+      if (orders.isNotEmpty) {
+        final orderHistory = orders[0];
 
         if (context.mounted) {
           LoggerService.info('「オーダーを見る」ボタン押下 - 注文履歴詳細画面へ遷移: 受取番号=${order.pickupNumber}');
-          // 詳細画面へ遷移
           context.go(
             '${MobileOrderTabContainer.routeName}${MobileOrderPayTabHistoriesHistoryDetail.routeName}',
             extra: orderHistory,
           );
         }
       } else {
-        // 注文情報が見つからない場合
         if (context.mounted) {
           showErrorDialog(context, '注文情報が見つかりませんでした。');
         }
       }
     } catch (e) {
-      // エラーが発生した場合
       if (context.mounted) {
         showErrorDialog(context, '注文情報の取得中にエラーが発生しました。：$e');
       }
@@ -244,7 +256,7 @@ class _NoOrder extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(color: Colors.black87),
         child: InkWell(
-          splashColor: Color(0x30f010f0),
+          splashColor: DesignTokens.colorSemanticStateSplash,
           onTap: () => {},
           child: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 15, vertical: 15),
@@ -255,7 +267,10 @@ class _NoOrder extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // タイトルテキスト
-                    MyCustomText(text: 'MOBILE ORDER & PAY', textColor: grey500),
+                    MyCustomText(
+                      text: 'MOBILE ORDER & PAY',
+                      textColor: DesignTokens.colorSemanticTextDisabled,
+                    ),
                     SizedBox(height: 12.0),
                     // 日本語テキスト
                     MyCustomText(text: 'レジに並ばず、\nお店で受け取り', textColor: Colors.white, fontSize: 20.0),

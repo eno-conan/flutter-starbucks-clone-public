@@ -20,7 +20,7 @@ class AwaitingPickupOrder {
     return AwaitingPickupOrder(
       pickupNumber: json['pickup_number'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
-      storeName: json['stores']['store_name'] as String,
+      storeName: (json['stores'] as Map<String, dynamic>)['store_name'] as String,
       pickupTime: json['pickup_time'] != null
           ? DateTime.parse(json['pickup_time'] as String)
           : null,

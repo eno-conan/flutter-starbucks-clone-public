@@ -135,6 +135,9 @@ stateDiagram-v2
 | 0010 | [データベース設計（構成・アクセス経路・運用・文書の置き場）](0010-database.md) | Implemented | critical |
 | 0011 | [店舗側の注文一覧の見直しと、注文の詳細画面・受取済の記録](0011-store-order-detail.md) | Accepted | critical |
 | 0012 | [管理者の MFA（認証アプリでの確認）](0012-admin-mfa.md) | Implemented | critical |
+| 0013 | [操作イベントログ（命名規則・パラメータ定義・主要操作の一覧）](0013-event-logging.md) | Draft | trivial |
+| 0014 | [モバイルオーダーで e チケットを使い、会計の最後に割り引く](0014-eticket-mobile-order-discount.md) | Draft | critical |
+| 0015 | [e チケットの「店舗で使う」で、QR の表示画面を出す](0015-eticket-use-in-store-qr.md) | Draft | standard |
 
 !!! note "DB 関連の文書は、移さずに [0010](0010-database.md) から参照する"
     - テーブル定義書と ER 図は、実スキーマからの自動生成物のため、設計書にしない。

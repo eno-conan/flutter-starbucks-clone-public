@@ -1,27 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../constants/my_colors.dart';
+import '../../../../provider/service_providers.dart';
 import '../../../../services/home/star_aggregations_cache_service.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../../../../shared/widgets/wrap_sliver_to_box_adapter.dart';
 
 ///有効期限付き星集計データ表示ウィジェット
-class RewardsExpirationDateRetainedStars extends StatefulWidget {
+class RewardsExpirationDateRetainedStars extends ConsumerStatefulWidget {
   const RewardsExpirationDateRetainedStars({super.key});
 
   @override
-  State<RewardsExpirationDateRetainedStars> createState() =>
+  ConsumerState<RewardsExpirationDateRetainedStars> createState() =>
       _RewardsExpirationDateRetainedStarsState();
 }
 
-class _RewardsExpirationDateRetainedStarsState extends State<RewardsExpirationDateRetainedStars> {
+class _RewardsExpirationDateRetainedStarsState
+    extends ConsumerState<RewardsExpirationDateRetainedStars> {
   bool isCheckMorePast = false;
   bool isLoading = true;
   List<Map<String, dynamic>> starAggregations = [];
-  final _cacheService = StarAggregationsCacheService();
+  late final StarAggregationsCacheService _cacheService;
 
   @override
   void initState() {
     super.initState();
+    _cacheService = ref.read(starAggregationsCacheServiceProvider);
     _loadData();
   }
 

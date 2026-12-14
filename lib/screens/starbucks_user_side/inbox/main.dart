@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/my_colors.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
 
@@ -83,7 +84,7 @@ class _TabControllerWidgetState extends State<_TabControllerWidget>
               indicatorWeight: 2.5,
               indicatorAnimation: TabIndicatorAnimation.linear,
               indicatorSize: TabBarIndicatorSize.tab, //これだ！（端っこまでIndicator表示）
-              indicatorColor: Colors.green,
+              indicatorColor: DesignTokens.colorSemanticActionPrimary,
               padding: .all(0),
               tabAlignment: size.width > 600 ? TabAlignment.center : TabAlignment.start,
               tabs: const [
@@ -91,14 +92,14 @@ class _TabControllerWidgetState extends State<_TabControllerWidget>
                   child: NotificationBadgeText(
                     text: "What's New",
                     badgeSize: 10.0, // バッジサイズを大きく
-                    badgeColor: Color(0xFF00AA65),
+                    badgeColor: DesignTokens.colorSemanticActionPrimary,
                   ),
                 ),
                 Tab(
                   child: NotificationBadgeText(
                     text: 'Message',
                     badgeSize: 10.0,
-                    badgeColor: Color(0xFF00AA65),
+                    badgeColor: DesignTokens.colorSemanticActionPrimary,
                   ),
                 ),
               ],
@@ -126,7 +127,7 @@ class NotificationBadgeText extends StatelessWidget {
     required this.text,
     this.showBadge = true,
     this.badgeSize = 8.0,
-    this.badgeColor = Colors.green,
+    this.badgeColor = DesignTokens.colorSemanticActionPrimary,
   });
   final String text;
   final bool showBadge;

@@ -2,13 +2,15 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../constants/design_tokens.g.dart';
 import '../../../constants/my_colors.dart';
-import '../../../constants/supabase_rpcs.dart';
 import '../../../core/models/mobile_order_history.dart';
 import '../../../provider/auth_state_provider.dart';
 import '../../../provider/connectivity_check_provider.dart';
+import '../../../provider/repository_providers.dart';
+import '../../../provider/store_wait_time_provider.dart';
+import '../../../provider/supabase_client_provider.dart';
 import '../../../shared/widgets/error_screen.dart';
 import '../../../shared/widgets/headers/fixed_header.dart';
 import '../../../shared/widgets/splash_screen.dart';
@@ -48,6 +50,12 @@ class _MobileOrderTabContainerState extends ConsumerState<MobileOrderTabContaine
 
     // 初期化処理を実行
     _initialize();
+
+    // ウィジェットツリー構築完了後に待ち時間を取得
+    // addPostFrameCallback で遅延させることで、initState中のProvider変更エラーを防ぐ
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(storeWaitTimeProvider.notifier).fetchStoreWaitTimes();
+    });
   }
 
   @override
@@ -99,8 +107,7 @@ class _MobileOrderTabContainerState extends ConsumerState<MobileOrderTabContaine
         });
       }
 
-      final supabase = Supabase.instance.client;
-      final userId = supabase.auth.currentUser?.id;
+      final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
       if (userId == null) {
         if (mounted) {
           setState(() {
@@ -111,14 +118,7 @@ class _MobileOrderTabContainerState extends ConsumerState<MobileOrderTabContaine
         return;
       }
 
-      final response = await supabase.rpc<List<Map<String, dynamic>>>(
-        Rpcs.getUserOrders,
-        params: {'p_user_id': userId},
-      );
-
-      final orderHistories = (response as List).map((item) {
-        return MobileOrderHistory.fromJson(item as Map<String, dynamic>);
-      }).toList();
+      final orderHistories = await ref.read(orderRepositoryProvider).getUserOrders(userId);
 
       if (mounted) {
         setState(() {
@@ -236,9 +236,8 @@ class _ContentsByAuthStateState extends ConsumerState<_ContentsByAuthState> {
     final Size size = MediaQuery.sizeOf(context);
 
     return authAsync.when(
-      loading: () => const SliverToBoxAdapter(child: SplashScreen()),
-      error: (error, _) =>
-          SliverToBoxAdapter(child: ErrorScreen(error: 'mobileorder_tab_container:$error')),
+      loading: () => const SplashScreen(),
+      error: (error, _) => ErrorScreen(error: 'mobileorder_tab_container:$error'),
       data: (user) => user != null
           ? Scaffold(
               appBar: AppBar(
@@ -252,7 +251,11 @@ class _ContentsByAuthStateState extends ConsumerState<_ContentsByAuthState> {
                     Row(
                       mainAxisAlignment: .end,
                       children: [
-                        MyCustomText(text: 'ご利用ガイド', textColor: Colors.green, fontSize: 16),
+                        MyCustomText(
+                          text: 'ご利用ガイド',
+                          textColor: DesignTokens.colorSemanticActionPrimary,
+                          fontSize: 16,
+                        ),
                       ],
                     ),
                     SizedBox(height: 5),
@@ -267,11 +270,11 @@ class _ContentsByAuthStateState extends ConsumerState<_ContentsByAuthState> {
                   indicatorWeight: 2.5,
                   indicatorAnimation: TabIndicatorAnimation.linear,
                   indicatorSize: TabBarIndicatorSize.tab,
-                  indicatorColor: Colors.green,
+                  indicatorColor: DesignTokens.colorSemanticActionPrimary,
                   labelColor: Colors.black,
                   labelStyle: TextStyle(fontWeight: FontWeight.bold),
                   unselectedLabelStyle: TextStyle(fontWeight: FontWeight.normal),
-                  unselectedLabelColor: Color(0xFF848484),
+                  unselectedLabelColor: DesignTokens.colorSemanticTextMuted,
                   padding: .all(0),
                   tabAlignment: size.width > 600 ? TabAlignment.center : TabAlignment.start,
                   tabs: const [

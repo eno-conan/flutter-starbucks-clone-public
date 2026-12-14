@@ -106,7 +106,48 @@ void main() {
     });
   });
 
+  group('PasskeyPromptPolicy.tryStartPrompt の境界と失敗時', () {
+    Future<bool> promptAfter(int count, Duration elapsed) {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        countKey: count,
+        snoozedAtKey: millisAgo(elapsed),
+      });
+      return createPolicy().tryStartPrompt();
+    }
+
+    const margin = Duration(minutes: 1);
+
+    test('1回目の間隔はちょうど7日であること', () async {
+      expect(await promptAfter(1, const Duration(days: 7) - margin), isFalse);
+      expect(await promptAfter(1, const Duration(days: 7) + margin), isTrue);
+    });
+
+    test('2回目の間隔はちょうど30日であること', () async {
+      expect(await promptAfter(2, const Duration(days: 30) - margin), isFalse);
+      expect(await promptAfter(2, const Duration(days: 30) + margin), isTrue);
+    });
+
+    test('3回断られていれば、断った日時が残っていなくても提案しない', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{countKey: 3});
+
+      expect(await createPolicy().tryStartPrompt(), isFalse);
+    });
+
+    test('履歴を読めないときは提案しない', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{countKey: '壊れた値'});
+
+      expect(await createPolicy().tryStartPrompt(), isFalse);
+    });
+  });
+
   group('PasskeyPromptPolicy.recordDeclined', () {
+    test('履歴がない状態で断ると、回数は1になる', () async {
+      await createPolicy().recordDeclined();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt(countKey), 1);
+    });
+
     test('断った回数を増やし、断った日時を記録する', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{countKey: 1});
 
@@ -123,11 +164,23 @@ void main() {
       await createPolicy().recordDeclined();
 
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getInt(countKey), isNull);
+      expect(prefs.getKeys(), isEmpty);
     });
   });
 
   group('PasskeyPromptPolicy.clearSnooze', () {
+    test('未ログインなら、例外を投げず何も消さない', () async {
+      // ユーザーIDが無いまま削除へ進むと消えてしまうキーを置いておく
+      const orphanKey = 'passkey_prompt_snooze_count_null';
+      SharedPreferences.setMockInitialValues(<String, Object>{orphanKey: 1});
+      when(() => goTrueClient.currentUser).thenReturn(null);
+
+      await expectLater(createPolicy().clearSnooze(), completes);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt(orphanKey), 1);
+    });
+
     test('断った履歴を消す', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         countKey: 2,

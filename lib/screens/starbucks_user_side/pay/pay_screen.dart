@@ -131,8 +131,8 @@ class _ContentsByAuthState extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authAsync = ref.watch(authStateProvider);
     return authAsync.when(
-      loading: () => const SliverToBoxAdapter(child: SplashScreen()),
-      error: (error, _) => SliverToBoxAdapter(child: ErrorScreen(error: error.toString())),
+      loading: () => const SplashScreen(),
+      error: (error, _) => ErrorScreen(error: error.toString()),
       data: (user) => user != null
           ? const PayLoginedContents()
           : const FixedHeaderCommonComponent(

@@ -14,14 +14,15 @@ class GiftEgiftSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
-      width: double.infinity,
-      height: 180,
-      child: DecoratedBox(
+    // 文字を大きくしてもはみ出さないよう、高さは固定せず最低値にする（#1397）
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 180),
+      child: const DecoratedBox(
         decoration: BoxDecoration(color: Colors.white),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 15, vertical: 10),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             spacing: 5,
             mainAxisAlignment: .center,
             children: [RowTitle(), RowDescriptionAndIllustration(), RowSendEgiftOutlinedButton()],
@@ -51,8 +52,7 @@ class RowDescriptionAndIllustration extends StatelessWidget {
     return Row(
       mainAxisAlignment: .spaceBetween,
       children: [
-        SizedBox(
-          width: size * 0.625,
+        Expanded(
           child: const MyCustomText(
             text: 'LINEやSNSで500円から贈れるデジタルチケット。受け取りもかんたんですぐに使えるギフトです。',
             fontSize: 12,
@@ -77,9 +77,7 @@ class RowSendEgiftOutlinedButton extends StatelessWidget {
       children: [
         FilledButton(
           onPressed: () {
-            context.go('/home/tab5/${GiftEgift.routeName}');
-            // final fullPath = RouteFinder.getFullPath(GiftEgift.routeName);
-            // context.push(fullPath.join());
+            context.push(GiftEgift.routeName);
           },
           style: FilledButton.styleFrom(
             backgroundColor: MyColors.greenButton,

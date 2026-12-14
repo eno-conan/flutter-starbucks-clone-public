@@ -20,13 +20,9 @@ class RewardsButtonCheckGetExchangeRevocation extends StatelessWidget {
           children: [
             OutlinedButton(
               onPressed: () {
-                context.go(
-                  '/home/tab1/${Rewards.routeName}/${StarRewardExpirationDateRetainedStarsHistories.routeName}',
+                context.push(
+                  '${Rewards.routeName}/${StarRewardExpirationDateRetainedStarsHistories.routeName}',
                 );
-                // final fullPath = RouteFinder.getFullPath(
-                //   StarRewardExpirationDateRetainedStarsHistories.routeName,
-                // );
-                // context.push(fullPath.join());
               },
               style: OutlinedButton.styleFrom(
                 foregroundColor: MyColors.darkGreenButton,

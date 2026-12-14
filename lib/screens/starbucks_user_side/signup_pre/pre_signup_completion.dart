@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../../constants/my_colors.dart';
 import '../../../shared/widgets/headers/fixed_header.dart';
 import '../../../shared/widgets/texts/my_custom_text.dart';
+import '../home/main.dart';
 
 ///仮会員登録完了画面
 class PreSignUpCompletion extends StatelessWidget {
@@ -82,7 +83,7 @@ class _ButtonGoTopPage extends StatelessWidget {
         child: MyCustomText(text: '閉じる', textColor: Colors.white, fontSize: 18),
         onPressed: () {
           //トップ画面へ遷移
-          context.go('/home/tab1');
+          context.go(Home.routeName);
         },
       ),
     );

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../constants/my_colors.dart';
 import '../../../../core/models/purchase_history.dart';
-import '../../../../services/rewards/star_history_service.dart';
+import '../../../../provider/service_providers.dart';
 import '../../../../shared/widgets/headers/fixed_header.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../../../../shared/widgets/wrap_sliver_to_box_adapter.dart';
@@ -40,23 +41,20 @@ class _ScrollContents extends StatelessWidget {
 }
 
 // 購入履歴を表示するウィジェット
-class PurchaseHistoryScreen extends StatefulWidget {
+class PurchaseHistoryScreen extends ConsumerStatefulWidget {
   const PurchaseHistoryScreen({super.key});
 
   @override
-  State<PurchaseHistoryScreen> createState() => _PurchaseHistoryScreenState();
+  ConsumerState<PurchaseHistoryScreen> createState() => _PurchaseHistoryScreenState();
 }
 
-class _PurchaseHistoryScreenState extends State<PurchaseHistoryScreen> {
-  final _purchaseHistoryService = StarRewardExpirationDateRetainedStarsHistoriesService(
-    Supabase.instance.client,
-  );
+class _PurchaseHistoryScreenState extends ConsumerState<PurchaseHistoryScreen> {
   late Future<List<MonthlyPurchaseHistory>> _purchaseHistoryFuture;
 
   @override
   void initState() {
     super.initState();
-    _purchaseHistoryFuture = _purchaseHistoryService.getPurchaseHistory();
+    _purchaseHistoryFuture = ref.read(starHistoryServiceProvider).getPurchaseHistory();
   }
 
   @override
@@ -96,7 +94,7 @@ class _PurchaseHistoryScreenState extends State<PurchaseHistoryScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const Divider(thickness: 4, color: Color(0xFFE7E5E5)),
+                const Divider(thickness: 4, color: DesignTokens.colorSemanticBorderSubtle),
                 ...monthHistory.purchases.map(
                   (purchase) => Column(
                     children: [
@@ -105,28 +103,35 @@ class _PurchaseHistoryScreenState extends State<PurchaseHistoryScreen> {
                         child: Row(
                           mainAxisAlignment: .spaceBetween,
                           children: [
-                            Column(
-                              crossAxisAlignment: .start,
-                              children: [
-                                Row(
-                                  children: [
-                                    MyCustomText(
-                                      text: '+ ${purchase.starPoints} ',
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                    MyCustomText(text: 'Stars', textColor: Colors.grey),
-                                  ],
-                                ),
-                                const SizedBox(height: 5),
-                                MyCustomText(text: purchase.storeName, textColor: Colors.grey),
-                                MyCustomText(
-                                  text: 'カード番号末尾(${purchase.cardNumber.split('-').last})',
-                                  textColor: Colors.grey,
-                                ),
-                              ],
+                            // 店舗名が長いと日付に押されてはみ出すので、残りの幅いっぱいに折り返す
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: .start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      MyCustomText(
+                                        text: '+ ${purchase.starPoints} ',
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      MyCustomText(text: 'Stars', textColor: Colors.grey),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 5),
+                                  MyCustomText(
+                                    text: purchase.storeName,
+                                    textColor: Colors.grey,
+                                    softwrap: true,
+                                  ),
+                                  MyCustomText(
+                                    text: 'カード番号末尾(${purchase.cardNumber.split('-').last})',
+                                    textColor: Colors.grey,
+                                  ),
+                                ],
+                              ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 8),
                             Column(
                               children: [
                                 MyCustomText(

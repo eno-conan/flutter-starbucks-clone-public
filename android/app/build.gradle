@@ -21,6 +21,30 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// release 鍵の有無を設定フェーズで判定する。
+// - key.properties が無い（Codespaces など）→ false。release ビルドは debug 鍵で署名する。
+// - key.properties がある → 4 キーすべてが非空で、storeFile が実在することを要求する。
+//   中途半端な設定のまま debug 鍵で署名されないよう、満たさなければビルドを止める。
+// storeFile は android/app/ 基準（CI は storeFile=release.keystore の相対パス）。
+// メッセージにはキー名とパスだけを出し、パスワード等の値は出さない。
+def hasReleaseKeystore = false
+if (keystorePropertiesFile.exists()) {
+    def requiredKeystoreKeys = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword']
+    def missingKeystoreKeys = requiredKeystoreKeys.findAll { !keystoreProperties.getProperty(it)?.trim() }
+    if (!missingKeystoreKeys.isEmpty()) {
+        throw new GradleException(
+            "android/key.properties に値が無いキーがあります: ${missingKeystoreKeys.join(', ')}。" +
+            "値を埋めるか、key.properties を削除してください。")
+    }
+    def releaseStoreFile = file(keystoreProperties.getProperty('storeFile').trim())
+    if (!releaseStoreFile.exists()) {
+        throw new GradleException(
+            "android/key.properties の storeFile が見つかりません: ${releaseStoreFile.path}。" +
+            "正しいパスにするか、key.properties を削除してください。")
+    }
+    hasReleaseKeystore = true
+}
+
 // チーム共通の debug keystore（Issue #924 4-1 案A）。Google ドライブから各自が配置する。
 // 開発者ごとの debug 鍵を登録していくと Supabase の Relying Party Origins（上限5つ）が
 // 枯渇するため、debug 鍵は1本に寄せる。未配置なら各自の ~/.android/debug.keystore に
@@ -51,10 +75,12 @@ android {
 
     signingConfigs {
         release {
-            keyAlias keystoreProperties['keyAlias']
-            keyPassword keystoreProperties['keyPassword']
-            storeFile file(keystoreProperties['storeFile']) // ここを修正
-            storePassword keystoreProperties['storePassword']
+            if (hasReleaseKeystore) {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
         }
         debug {
             if (debugKeystoreFile.exists()) {
@@ -77,6 +103,14 @@ android {
         versionName "1.0.5"
         // versionCode = flutter.versionCode
         // versionName = flutter.versionName
+
+        // patrol（E2E テスト。Issue #1306）。androidTest 専用の設定で、通常のビルドには影響しない想定（未検証）
+        testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"
+        testInstrumentationRunnerArguments clearPackageData: "true"
+    }
+
+    testOptions {
+        execution "ANDROIDX_TEST_ORCHESTRATOR"
     }
 
     secrets {
@@ -98,10 +132,12 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            // signingConfig = signingConfigs.debug
-            signingConfig = signingConfigs.release
+            // android/key.properties があれば release 鍵で署名する。
+            // 無い環境（Codespaces など）では debug 鍵で署名し、ビルドだけは通す。
+            if (!hasReleaseKeystore) {
+                logger.warn("release 鍵（android/key.properties）が無いため debug 鍵で署名する。配布には使わないこと（パスキーなど署名鍵に依存する機能が動かない）")
+            }
+            signingConfig = hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
             minifyEnabled true
             shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' 
@@ -128,6 +164,9 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:34.4.0"))
     implementation("com.google.firebase:firebase-perf")
     
+    // patrol のテスト実行に使う（androidTest のみ。Issue #1306）
+    androidTestUtil "androidx.test:orchestrator:1.5.1"
+
     // Firebase Analytics
     // implementation 'com.google.firebase:firebase-analytics'
     

@@ -1,4 +1,16 @@
+---
+config:
+  layout: elk
+  look: classic
+  theme: base
+  themeVariables:
+    primaryColor: '#FFFFFF'
+    primaryBorderColor: '#8A9A94'
+    primaryTextColor: '#1E3932'
+    lineColor: '#8A9A94'
+---
 erDiagram
+    direction LR
     auth_users ||--o{ user_tickets : "user_id"
 
     auth_users {
@@ -45,4 +57,5 @@ erDiagram
         text name "商品名"
         text image_url "画像URL"
         integer points "必要ポイント"
+        integer discount_amount "割引額"
     }

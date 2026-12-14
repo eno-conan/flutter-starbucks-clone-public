@@ -2,135 +2,60 @@ import 'dart:async';
 
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
-import 'package:google_sign_in/google_sign_in.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../constants/supabase_tables.dart';
+
+import '../core/services/device/device_id_service.dart';
 import '../core/services/logger_service.dart';
+import '../data/repository/user_fcm_tokens.dart';
 
 /// 認証関係の処理を行うクラス
 class AuthService {
-  AuthService();
+  AuthService(this._supabase, this._userFcmTokenRepository);
 
-  final supabase = Supabase.instance.client;
-  GoogleSignIn get _googleSignIn => GoogleSignIn.instance;
+  final SupabaseClient _supabase;
+  final UserFcmTokenRepository _userFcmTokenRepository;
 
-  /// Googleの認証スコープ
-  static const List<String> _googleScopes = <String>[
-    'https://www.googleapis.com/auth/userinfo.email',
-    'https://www.googleapis.com/auth/userinfo.profile',
-    'openid',
-  ];
+  /// 旧 local_auth 方式で保存していたログイン情報のストレージ
+  ///
+  /// 書き込み時と同じ [IOSOptions] を指定しないと Keychain の項目を特定できないため、
+  /// 旧実装（login.dart）と同じ設定を保つ。
+  static const _legacyStorage = FlutterSecureStorage(
+    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+  );
+
+  /// 旧 local_auth 方式でパスワード原本を保存していたキー
+  static const _legacyCredentialsKey = 'user_credentials';
+
+  /// 旧 local_auth 方式で指紋認証の有効・無効を保存していたキー
+  static const _legacyBiometricEnabledKey = 'biometric_enabled';
+
+  /// 旧方式で端末に保存していたログイン情報を削除する（パスキー移行）
+  ///
+  /// パスワード原本を端末に残さないため、パスキー登録の有無に関わらず
+  /// アプリ起動のたびに無条件で実行する。
+  ///
+  /// `supabase_session`（`SecureSessionStorage` のキー）は削除しない。
+  /// 消すと全ユーザーが強制ログアウトになり、FCM の再登録が一斉に走るため。
+  static Future<void> purgeLegacyCredentials() async {
+    try {
+      await _legacyStorage.delete(key: _legacyCredentialsKey);
+      await _legacyStorage.delete(key: _legacyBiometricEnabledKey);
+    } catch (error) {
+      // 削除できなくてもアプリの起動は妨げない（次回起動時に再試行される）
+      LoggerService.warn('旧ログイン情報の削除に失敗しました', error);
+    }
+  }
 
   /// 認証状態の確認
   bool isAuthenticated() {
-    return supabase.auth.currentUser != null;
-  }
-
-  /// Crashlyticsにユーザー識別子を設定（UUID）
-  Future<void> _setCrashlyticsUser() async {
-    try {
-      final userId = supabase.auth.currentUser?.id;
-      if (userId != null) {
-        await FirebaseCrashlytics.instance.setUserIdentifier(userId);
-        await FirebaseCrashlytics.instance.setCustomKey('auth_status', 'authenticated');
-        if (kDebugMode) {
-          LoggerService.info('Crashlytics: ユーザー識別子を設定 (UUID)');
-        }
-      }
-    } catch (e) {
-      // Crashlytics設定のエラーはアプリの動作に影響を与えないようキャッチ
-      if (kDebugMode) {
-        LoggerService.warn('Crashlytics: ユーザー識別子の設定に失敗: $e');
-      }
-    }
-  }
-
-  /// Crashlyticsのユーザー識別子をクリア
-  Future<void> _clearCrashlyticsUser() async {
-    try {
-      await FirebaseCrashlytics.instance.setUserIdentifier('');
-      await FirebaseCrashlytics.instance.setCustomKey('auth_status', 'unauthenticated');
-      if (kDebugMode) {
-        LoggerService.info('Crashlytics: ユーザー識別子をクリア');
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        LoggerService.warn('Crashlytics: ユーザー識別子のクリアに失敗: $e');
-      }
-    }
-  }
-
-  /// Google Sign-In authentication (初期化は既に完了済み)
-  Future<void> initializeGoogleSignIn() async {
-    // 既に認証済みの場合はスキップ
-    if (isAuthenticated()) {
-      // 認証済みの場合、Crashlyticsにユーザー情報を設定
-      await _setCrashlyticsUser();
-      return;
-    }
-
-    // 初期化は既に完了しているので、直接認証処理を実行
-    await _performAuthentication();
-  }
-
-  /// 認証処理の実行
-  Future<void> _performAuthentication() async {
-    try {
-      final googleUser = await _googleSignIn.attemptLightweightAuthentication();
-
-      if (googleUser == null) {
-        throw Exception('attemptLightweightAuthentication failed');
-      }
-
-      var authorization = await googleUser.authorizationClient.authorizationForScopes(
-        _googleScopes,
-      );
-
-      // If we don't have authorization, request it
-      if (authorization == null) {
-        final authorizeResult = await googleUser.authorizationClient.authorizeScopes(_googleScopes);
-
-        if (authorizeResult.accessToken.isEmpty) {
-          throw Exception('Failed to get authorization after user granted it');
-        }
-
-        // Update authorization with the newly obtained one
-        authorization = authorizeResult;
-      }
-
-      // Step 3: Get tokens
-      final googleAuth = googleUser.authentication;
-      final idToken = googleAuth.idToken;
-      final accessToken = authorization.accessToken;
-
-      if (idToken == null) {
-        throw Exception('No ID Token found.');
-      }
-
-      // Step 4: Sign in with Supabase using the tokens
-      await supabase.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
-        idToken: idToken,
-        accessToken: accessToken,
-      );
-
-      // 認証成功後、Crashlyticsにユーザー識別子を設定
-      await _setCrashlyticsUser();
-    } catch (error) {
-      // 認証エラーはCrashlyticsに記録（機密情報は含めない）
-      await FirebaseCrashlytics.instance.recordError(
-        error,
-        StackTrace.current,
-        reason: 'Google authentication failed',
-      );
-      rethrow;
-    }
+    return _supabase.auth.currentUser != null;
   }
 
   /// ログインユーザ情報取得
   Future<String?> retrieveLoginUser() async {
     try {
-      final User? user = supabase.auth.currentUser;
+      final User? user = _supabase.auth.currentUser;
       return user?.email;
     } catch (error) {
       rethrow;
@@ -139,8 +64,7 @@ class AuthService {
 
   /// ユーザーIDを取得する共通関数
   String getUserId() {
-    final SupabaseClient supabase = Supabase.instance.client;
-    final userId = supabase.auth.currentUser?.id;
+    final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
       LoggerService.warn('ユーザーが認証されていません');
       // 通常のログインチェック失敗なのでCrashlyticsには記録しない
@@ -157,7 +81,7 @@ class AuthService {
   /// Returns: ログイン済みの場合はユーザーID、未ログインの場合はnull
   String? checkUserLoginStatus() {
     try {
-      final userId = supabase.auth.currentUser?.id;
+      final userId = _supabase.auth.currentUser?.id;
       return userId;
     } catch (e) {
       // 予期しないエラーが発生した場合はログに記録してnullを返す
@@ -169,10 +93,8 @@ class AuthService {
   /// Emailとパスワードによるサインイン処理
   Future<void> signInWithEmailAndPassword(String email, String password) async {
     try {
-      await supabase.auth.signInWithPassword(email: email, password: password);
-
-      // 認証成功後、Crashlyticsにユーザー識別子を設定
-      await _setCrashlyticsUser();
+      // Crashlyticsのユーザー識別子は CrashlyticsUserSyncService が認証状態の変化で設定する
+      await _supabase.auth.signInWithPassword(email: email, password: password);
     } catch (error) {
       // メールアドレスやパスワード誤りの詳細はCrashlyticsに記録しない
       // エラーの種類のみ記録
@@ -185,13 +107,18 @@ class AuthService {
     }
   }
 
-  /// Emailとパスワードによるサインアウト処理
+  /// サインアウト処理
+  ///
+  /// サインアウト前に当該デバイスのFCMトークンを空にする（行は残す）。
+  /// 呼び出し側に任せると書き忘れが起きて、ログアウト後も
+  /// その端末にプッシュ通知が届き続けるため、ここで必ず実行する。
+  /// 行を残すのは、この端末の通知設定（is_notify）を次のログインへ引き継ぐため。
   Future<void> signOutWithEmailAndPassword() async {
     try {
-      // サインアウト前にCrashlyticsのユーザー識別子をクリア
-      await _clearCrashlyticsUser();
+      await _clearFcmTokenForCurrentDevice();
 
-      await supabase.auth.signOut();
+      // Crashlyticsのユーザー識別子は CrashlyticsUserSyncService が signedOut で消す
+      await _supabase.auth.signOut();
     } catch (error) {
       await FirebaseCrashlytics.instance.recordError(
         error,
@@ -202,93 +129,39 @@ class AuthService {
     }
   }
 
-  ///サインイン処理
-  Future<void> signInWithGoogle() async {
-    try {
-      // Check if authenticate is supported on this platform
-      if (!_googleSignIn.supportsAuthenticate()) {
-        throw Exception('Authenticate not supported on this platform');
-      }
-
-      // Step 1: Authenticate the user
-      final googleUser = await _googleSignIn.authenticate();
-
-      var authorization = await googleUser.authorizationClient.authorizationForScopes(
-        _googleScopes,
-      );
-      // If we don't have authorization, request it
-      if (authorization == null) {
-        final authorizeResult = await googleUser.authorizationClient.authorizeScopes(_googleScopes);
-
-        if (authorizeResult.accessToken.isEmpty) {
-          throw Exception('Failed to get authorization after user granted it');
-        }
-
-        // Update authorization with the newly obtained one
-        authorization = authorizeResult;
-      }
-
-      // Step 3: Get tokens
-      final googleAuth = googleUser.authentication;
-      final idToken = googleAuth.idToken;
-      final accessToken = authorization.accessToken;
-
-      if (idToken == null) {
-        throw Exception('No ID Token found.');
-      }
-
-      // Step 4: Sign in with Supabase using the tokens
-      await supabase.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
-        idToken: idToken,
-        accessToken: accessToken,
-      );
-
-      // 認証成功後、Crashlyticsにユーザー識別子を設定
-      await _setCrashlyticsUser();
-    } catch (error) {
-      // 認証エラーをCrashlyticsに記録（機密情報は含めない）
-      await FirebaseCrashlytics.instance.recordError(
-        error,
-        StackTrace.current,
-        reason: 'Google sign-in failed',
-      );
-      rethrow;
-    }
+  /// Google OAuth でサインイン（Supabase Auth 経由）
+  Future<void> signInWithGoogleOAuth() async {
+    // Chrome Custom Tab 内では HTTPS App Links が確実に動作しないため、
+    // カスタムスキームを debug/release 共通で使用する
+    await _supabase.auth.signInWithOAuth(OAuthProvider.google, redirectTo: 'testingapp://callback');
   }
 
-  ///サインアウト処理
-  Future<void> signOutWithGoogle() async {
-    try {
-      // サインアウト前にCrashlyticsのユーザー識別子をクリア
-      await _clearCrashlyticsUser();
-
-      await supabase.auth.signOut();
-
-      await _googleSignIn.signOut();
-    } catch (error) {
-      await FirebaseCrashlytics.instance.recordError(
-        error,
-        StackTrace.current,
-        reason: 'Google sign-out failed',
-      );
-      rethrow;
+  /// デバイストークンの設定（デバイスID対応）
+  ///
+  /// [isNotify] はOSの通知許可状態だが、反映されるのは**この端末の初回登録時のみ**。
+  /// 2回目以降（再ログイン時）はアプリ内の通知設定を維持する。
+  Future<void> setFcmTokenAndNotifySetting(
+    String fcmToken,
+    bool isNotify, {
+    required String deviceId,
+    String? deviceName,
+  }) async {
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) {
+      LoggerService.warn('FCMトークン登録: ユーザーが未ログインのためスキップ');
+      return;
     }
-  }
-
-  ///デバイストークンの設定
-  Future<void> setFcmTokenAndNotifySetting(String fcmToken, bool isNotify) async {
     try {
-      final userId = supabase.auth.currentUser!.id;
       if (kDebugMode) {
         LoggerService.info('デバイストークン登録');
       }
-      final status = isNotify ? 1 : 0;
-      await supabase.from(Tables.userFcmTokens).upsert({
-        'user_id': userId,
-        'fcm_token': fcmToken,
-        'is_notify': status,
-      });
+      await _userFcmTokenRepository.upsertFcmToken(
+        userId: userId,
+        deviceId: deviceId,
+        deviceName: deviceName,
+        fcmToken: fcmToken,
+        isNotify: isNotify,
+      );
     } catch (error) {
       // FCMトークン設定のエラーをCrashlyticsに記録（UUIDは含まれる）
       await FirebaseCrashlytics.instance.recordError(
@@ -297,6 +170,34 @@ class AuthService {
         reason: 'FCM token registration failed',
       );
       rethrow;
+    }
+  }
+
+  /// ログアウト時に当該デバイスのFCMトークンを空にする（行は残す）
+  Future<void> clearFcmToken(String deviceId) async {
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) {
+      return;
+    }
+    try {
+      await _userFcmTokenRepository.clearFcmToken(userId, deviceId);
+    } catch (error) {
+      if (kDebugMode) {
+        LoggerService.warn('FCMトークンのクリアに失敗: $error');
+      }
+    }
+  }
+
+  /// このデバイスのFCMトークンを空にする
+  ///
+  /// デバイスID取得やDB更新で失敗してもサインアウト自体は続行させる
+  /// （ログアウトできないほうが利用者にとって重大なため）。
+  Future<void> _clearFcmTokenForCurrentDevice() async {
+    try {
+      final deviceId = await DeviceIdService().getDeviceId();
+      await clearFcmToken(deviceId);
+    } catch (error) {
+      LoggerService.warn('サインアウト時のFCMトークンのクリアに失敗しました', error);
     }
   }
 }

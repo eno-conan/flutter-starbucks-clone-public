@@ -1,27 +1,31 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../constants/order_name_words.dart';
 import '../../core/models/cart.dart';
 import '../../core/models/cart_detail.dart';
 import '../../core/models/mobile_order_completion.dart';
 import '../../core/models/order_detail.dart';
+import '../../core/services/logger_service.dart';
 import '../../data/repository/cart.dart';
-import '../../screens/starbucks_user_side/mobile_order_pay/tab_order/constants.dart';
 import '../auth_service.dart';
 import 'order_creation_service.dart';
 import 'star_acquisition_service.dart';
 
 /// 注文決済処理を担当するサービスクラス
 class OrderSettlementService {
-  OrderSettlementService._();
-  static OrderSettlementService? _instance;
+  OrderSettlementService(
+    this._orderService,
+    this._starAcquisitionService,
+    this._cartRepository,
+    this._authService,
+  );
 
-  /// シングルトンインスタンスを取得
-  static OrderSettlementService getInstance() {
-    _instance ??= OrderSettlementService._();
-    return _instance!;
-  }
+  final OrderService _orderService;
+  final StarAcquisitionService _starAcquisitionService;
+  final CartRepository _cartRepository;
+  final AuthService _authService;
 
   /// 受付番号を生成する
   Future<String> createReceivedNumber({String? nickname}) async {
@@ -45,7 +49,7 @@ class OrderSettlementService {
     required int totalAmountExcludingTax,
     required int totalAmountIncludingTax,
   }) async {
-    final orderService = OrderService.getInstance();
+    final orderService = _orderService;
 
     if (cart.storeNumber.isEmpty) {
       throw Exception('店舗情報が登録されていません');
@@ -72,12 +76,14 @@ class OrderSettlementService {
       pickupNumber: receivedNumber,
       priceWithoutTax: totalAmountExcludingTax,
       priceWithTax: totalAmountIncludingTax,
+      // 注文時点の税率を履歴として残す（Issue #938 D-2）。
+      // 金額の計算に使ったのと同じ値をそのまま渡す
+      taxRate: cart.getTaxRateAsPercent(),
       paymentMethod: 'クレジットカード',
       orderDetails: orderDetails,
     );
 
-    final order = insertOrderResult['order'];
-    // ignore: avoid_dynamic_calls
+    final order = insertOrderResult['order'] as Map<String, dynamic>;
     final orderId = order['order_id'] as String;
 
     if (kDebugMode) {
@@ -86,21 +92,12 @@ class OrderSettlementService {
     }
 
     // スターリワード情報の登録
-    final starService = StarAcquisitionService.getInstance();
-    starService.insertStarAcquisition(
-      orderId: orderId,
-      category: 2,
-      priceWithTax: totalAmountIncludingTax,
-    );
+    _starAcquisitionService.insertStarAcquisition(orderId: orderId);
   }
 
   /// カート情報をクリアする
   Future<void> clearCart() async {
-    final SupabaseClient supabase = Supabase.instance.client;
-    final authService = AuthService();
-    final CartRepository cartRepository = CartRepository(supabase);
-
-    cartRepository.clearUserCart(authService.getUserId());
+    _cartRepository.clearUserCart(_authService.getUserId());
   }
 
   /// 完了画面用のデータを作成する
@@ -139,10 +136,8 @@ class OrderSettlementService {
 
       // 完了画面用のデータを作成
       return createCompletionData(cart: cart, pickupNumber: receivedNumber);
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('決済処理中にエラーが発生しました: $e');
-      }
+    } catch (e, stackTrace) {
+      LoggerService.warn('決済処理中にエラーが発生しました: storeNumber=${cart.storeNumber}', e, stackTrace);
       rethrow;
     }
   }

@@ -1,12 +1,13 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vector_graphics/vector_graphics_compat.dart';
 
+import '../../../../constants/design_tokens.g.dart';
 import '../../../../constants/my_colors.dart';
-import '../../../../constants/supabase_rpcs.dart';
 import '../../../../core/services/logger_service.dart';
-import '../../../../provider/stores_provider.dart';
+import '../../../../provider/repository_providers.dart';
+import '../../../../provider/service_providers.dart';
 import '../../../../shared/widgets/texts/my_custom_text.dart';
 import '../../e_ticket/main.dart';
 
@@ -18,15 +19,20 @@ const String points400SvgPath = 'assets/starbucks/svg/400points.svg';
 
 ///スターリワード交換候補一覧：スクロールエリア
 class ExchangeStarRewardScrollSection extends StatelessWidget {
-  const ExchangeStarRewardScrollSection({super.key, required this.starPoints});
+  const ExchangeStarRewardScrollSection({
+    super.key,
+    required this.starPoints,
+    required this.onExchanged,
+  });
   final double starPoints;
+  final VoidCallback onExchanged;
   @override
   Widget build(BuildContext context) {
     return Expanded(
       child: CustomScrollView(
         slivers: <Widget>[
           _CurrentStarSection(starPoints: starPoints),
-          _ExchangeItems(starPoints: starPoints), //交換候補一覧
+          _ExchangeItems(starPoints: starPoints, onExchanged: onExchanged), //交換候補一覧
         ],
       ),
     );
@@ -49,7 +55,7 @@ class _CurrentStarSection extends StatelessWidget {
             const MyCustomText(
               text: '保有Star',
               fontSize: 12,
-              textColor: Color(0xFF5F5F5F),
+              textColor: DesignTokens.colorSemanticTextSecondary,
               fontWeight: FontWeight.bold,
             ),
             Row(
@@ -94,7 +100,7 @@ class _GoAvailableETicketPage extends StatelessWidget {
         child: OutlinedButton(
           key: Key('star_reward_exchange_list_go_available_eticket'),
           onPressed: () {
-            context.go('/home/tab1/${ETicket.routeName}');
+            context.push(ETicket.routeName);
           },
           style: OutlinedButton.styleFrom(
             foregroundColor: MyColors.darkGreenButton,
@@ -127,8 +133,9 @@ class _GoAvailableETicketPage extends StatelessWidget {
 
 ///各メニューのタイル
 class _ExchangeItems extends StatelessWidget {
-  const _ExchangeItems({required this.starPoints});
+  const _ExchangeItems({required this.starPoints, required this.onExchanged});
   final double starPoints;
+  final VoidCallback onExchanged;
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +144,7 @@ class _ExchangeItems extends StatelessWidget {
       sliver: SliverList(
         delegate: SliverChildListDelegate([
           _BuildEachListTile(
+            onExchanged: onExchanged,
             exchangeStarReward: ExchangeStarReward(
               id: 1,
               text: 'カスタマイズ',
@@ -146,6 +154,7 @@ class _ExchangeItems extends StatelessWidget {
             ),
           ),
           _BuildEachListTile(
+            onExchanged: onExchanged,
             exchangeStarReward: ExchangeStarReward(
               id: 2,
               text: 'フード 300',
@@ -155,6 +164,7 @@ class _ExchangeItems extends StatelessWidget {
             ),
           ),
           _BuildEachListTile(
+            onExchanged: onExchanged,
             exchangeStarReward: ExchangeStarReward(
               id: 3,
               text: 'フード 500',
@@ -164,6 +174,7 @@ class _ExchangeItems extends StatelessWidget {
             ),
           ),
           _BuildEachListTile(
+            onExchanged: onExchanged,
             exchangeStarReward: ExchangeStarReward(
               id: 4,
               text: 'ドリンク 800',
@@ -173,6 +184,7 @@ class _ExchangeItems extends StatelessWidget {
             ),
           ),
           _BuildEachListTile(
+            onExchanged: onExchanged,
             exchangeStarReward: ExchangeStarReward(
               id: 5,
               text: 'コーヒー豆 1900',
@@ -182,6 +194,7 @@ class _ExchangeItems extends StatelessWidget {
             ),
           ),
           _BuildEachListTile(
+            onExchanged: onExchanged,
             exchangeStarReward: ExchangeStarReward(
               id: 6,
               text: 'オリジナルグッズ',
@@ -198,8 +211,9 @@ class _ExchangeItems extends StatelessWidget {
 
 ///各メニュー
 class _BuildEachListTile extends StatelessWidget {
-  const _BuildEachListTile({required this.exchangeStarReward});
+  const _BuildEachListTile({required this.exchangeStarReward, required this.onExchanged});
   final ExchangeStarReward exchangeStarReward;
+  final VoidCallback onExchanged;
 
   @override
   Widget build(BuildContext context) {
@@ -226,7 +240,7 @@ class _BuildEachListTile extends StatelessWidget {
             const SizedBox(width: 15),
             _ExchangeItem(text: exchangeStarReward.text),
             const Spacer(),
-            _ExchageFilledButton(exchangeStarReward: exchangeStarReward),
+            _ExchageFilledButton(exchangeStarReward: exchangeStarReward, onExchanged: onExchanged),
           ],
         ),
         // trailing:
@@ -253,7 +267,7 @@ class _ExchangeItem extends StatelessWidget {
           children: [
             MyCustomText(
               text: '詳しく見る',
-              textColor: Color(0xD4283631),
+              textColor: DesignTokens.colorSemanticTextPrimary,
               fontWeight: FontWeight.bold,
               fontSize: 12,
             ),
@@ -267,8 +281,9 @@ class _ExchangeItem extends StatelessWidget {
 
 ///交換するボタン
 class _ExchageFilledButton extends StatelessWidget {
-  const _ExchageFilledButton({required this.exchangeStarReward});
+  const _ExchageFilledButton({required this.exchangeStarReward, required this.onExchanged});
   final ExchangeStarReward exchangeStarReward;
+  final VoidCallback onExchanged;
 
   @override
   Widget build(BuildContext context) {
@@ -276,7 +291,7 @@ class _ExchageFilledButton extends StatelessWidget {
       height: MediaQuery.sizeOf(context).height * 0.04,
       child: FilledButton(
         key: const ValueKey('star_reward_exchange_scroll_section_exchange_button'),
-        onPressed: () => _showConfirmExchangeModal(context, exchangeStarReward),
+        onPressed: () => _showConfirmExchangeModal(context, exchangeStarReward, onExchanged),
         style: FilledButton.styleFrom(
           elevation: 0,
           backgroundColor: MyColors.darkGreenButton,
@@ -308,7 +323,11 @@ class _ExchageFilledButton extends StatelessWidget {
 /// - [starPoints]: 現在のスターポイント数
 ///
 /// 交換後の残りポイント数は [remainingPoints] として計算
-void _showConfirmExchangeModal(BuildContext context, ExchangeStarReward exchangeStarReward) {
+void _showConfirmExchangeModal(
+  BuildContext context,
+  ExchangeStarReward exchangeStarReward,
+  VoidCallback onExchanged,
+) {
   final double remainingPoints =
       exchangeStarReward.starPoints - exchangeStarReward.essentialPoint; //残ポイント数算出
   showDialog<void>(
@@ -321,7 +340,7 @@ void _showConfirmExchangeModal(BuildContext context, ExchangeStarReward exchange
           width: double.infinity,
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
           padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 20),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const .all(10),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -345,24 +364,30 @@ void _showConfirmExchangeModal(BuildContext context, ExchangeStarReward exchange
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    // 左側のラベル列
-                    const Column(
-                      spacing: 35,
-                      crossAxisAlignment: .start,
-                      children: [
-                        MyCustomText(
-                          text: '保有Star',
-                          textColor: MyColors.greyText,
-                          fontWeight: FontWeight.bold,
+                    // 左側のラベル列（入りきらない幅では、縮めて収める）
+                    const Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Column(
+                          spacing: 35,
+                          crossAxisAlignment: .start,
+                          children: [
+                            MyCustomText(
+                              text: '保有Star',
+                              textColor: MyColors.greyText,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            MyCustomText(
+                              text: '交換後の保有Star',
+                              textColor: MyColors.greyText,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ],
                         ),
-                        MyCustomText(
-                          text: '交換後の保有Star',
-                          textColor: MyColors.greyText,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ],
+                      ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 5),
                     // 右側の数値列と矢印
                     Column(
                       children: [
@@ -413,68 +438,9 @@ void _showConfirmExchangeModal(BuildContext context, ExchangeStarReward exchange
                   softwrap: true,
                 ),
                 const SizedBox(height: 30),
-                Row(
-                  spacing: 15,
-                  mainAxisAlignment: .end,
-                  children: [
-                    OutlinedButton(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: MyColors.darkGreenButton,
-                        side: BorderSide(color: MyColors.darkGreenButton, width: 0.8),
-                        padding: EdgeInsets.symmetric(horizontal: 20),
-                        minimumSize: Size(0, 33),
-                        splashFactory: InkSplash.splashFactory,
-                      ),
-                      child: const MyCustomText(text: 'キャンセル', textColor: MyColors.darkGreenButton),
-                    ),
-                    FilledButton(
-                      key: const ValueKey('star_reward_exchange_scroll_section_exchange_button'),
-                      onPressed: () async {
-                        final userId = supabase.auth.currentUser?.id;
-                        try {
-                          // 関数:use_star_pointsを呼び出し
-                          await supabase.rpc<void>(
-                            Rpcs.useStarPoints,
-                            params: {
-                              'p_user_id': userId,
-                              'p_order_id': 'order_id',
-                              'p_exchange_item_id': exchangeStarReward.id,
-                              'p_point_used': exchangeStarReward.essentialPoint,
-                            },
-                          );
-                          if (kDebugMode) {
-                            LoggerService.info('Star points exchanged successfully');
-                          }
-                          // ignore: use_build_context_synchronously
-                          context.pop(); // ダイアログを閉じる
-                        } catch (e) {
-                          if (kDebugMode) {
-                            // エラーハンドリング
-                            LoggerService.warn('Error: $e');
-                          }
-                        }
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: MyColors.darkGreenButton,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        minimumSize: const Size(0, 33),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          MyCustomText(
-                            text: '交換する',
-                            textColor: Colors.white,
-                            fontSize: 14.0,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                _ExchangeDialogActions(
+                  exchangeStarReward: exchangeStarReward,
+                  onExchanged: onExchanged,
                 ),
               ],
             ),
@@ -483,6 +449,121 @@ void _showConfirmExchangeModal(BuildContext context, ExchangeStarReward exchange
       );
     },
   );
+}
+
+/// 確認ダイアログの「キャンセル」「交換する」。
+///
+/// 処理中は両方を無効にし、ダイアログも閉じさせない（二重交換を防ぎ、結果を必ず伝えるため）。
+class _ExchangeDialogActions extends ConsumerStatefulWidget {
+  const _ExchangeDialogActions({required this.exchangeStarReward, required this.onExchanged});
+  final ExchangeStarReward exchangeStarReward;
+  final VoidCallback onExchanged;
+
+  @override
+  ConsumerState<_ExchangeDialogActions> createState() => _ExchangeDialogActionsState();
+}
+
+class _ExchangeDialogActionsState extends ConsumerState<_ExchangeDialogActions> {
+  bool _isProcessing = false;
+  bool _hasError = false;
+
+  Future<void> _exchange() async {
+    setState(() {
+      _isProcessing = true;
+      _hasError = false;
+    });
+    try {
+      await ref
+          .read(starAggregationsRepositoryProvider)
+          .useStarPoints(
+            userId: ref.read(authServiceProvider).getUserId(),
+            exchangeItemId: widget.exchangeStarReward.id,
+            pointUsed: widget.exchangeStarReward.essentialPoint,
+          );
+      if (!mounted) {
+        return;
+      }
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop(); // ダイアログを閉じる
+      messenger.showSnackBar(const SnackBar(content: Text('eTicketに交換しました')));
+      widget.onExchanged();
+    } catch (e, stackTrace) {
+      LoggerService.warn('スターの交換に失敗しました', e, stackTrace);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isProcessing = false;
+        _hasError = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isProcessing,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: .stretch,
+        children: [
+          if (_hasError)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: MyCustomText(
+                // 通信が切れた場合は交換が済んでいる可能性があるので、確認を促す
+                text: '交換できませんでした。保有StarとeTicketを確認してから、もう一度お試しください。',
+                fontSize: 12,
+                textColor: MyColors.errorMessageText,
+                softwrap: true,
+              ),
+            ),
+          OverflowBar(
+            spacing: 15,
+            overflowSpacing: 8,
+            alignment: MainAxisAlignment.end,
+            overflowAlignment: OverflowBarAlignment.end,
+            children: [
+              OutlinedButton(
+                onPressed: _isProcessing ? null : () => Navigator.of(context).pop(),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: MyColors.darkGreenButton,
+                  side: const BorderSide(color: MyColors.darkGreenButton, width: 0.8),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  minimumSize: const Size(0, 33),
+                  splashFactory: InkSplash.splashFactory,
+                ),
+                child: const MyCustomText(text: 'キャンセル', textColor: MyColors.darkGreenButton),
+              ),
+              FilledButton(
+                key: const ValueKey('star_reward_exchange_scroll_section_exchange_button'),
+                onPressed: _isProcessing ? null : _exchange,
+                style: FilledButton.styleFrom(
+                  backgroundColor: MyColors.darkGreenButton,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  minimumSize: const Size(0, 33),
+                ),
+                child: _isProcessing
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: MyColors.darkGreenButton,
+                        ),
+                      )
+                    : const MyCustomText(
+                        text: '交換する',
+                        textColor: Colors.white,
+                        fontSize: 14.0,
+                        fontWeight: FontWeight.w500,
+                      ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class ExchangeStarReward {

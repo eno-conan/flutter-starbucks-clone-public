@@ -1,4 +1,16 @@
+---
+config:
+  layout: elk
+  look: classic
+  theme: base
+  themeVariables:
+    primaryColor: '#FFFFFF'
+    primaryBorderColor: '#8A9A94'
+    primaryTextColor: '#1E3932'
+    lineColor: '#8A9A94'
+---
 erDiagram
+    direction LR
     auth_users ||--o{ cards : "user_id"
     auth_users ||--o{ user_fcm_tokens : "user_id"
     auth_users ||--o| user_mail_settings : "user_id"
